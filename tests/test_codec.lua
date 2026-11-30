@@ -233,8 +233,8 @@ T.test("presence: round trip, forward compatible, garbage refused", function()
 	T.eq(Codec.DecodeSighting(Codec.EncodePresence("v0.3.1", 3)), nil, "older clients read it as no sighting")
 end)
 
-T.test("record: PROTO 4 member totals (OW, BG, Duels, 42 medals) round trip and validation", function()
-	T.eq(Codec.PROTO, 4)
+T.test("record: PROTO 5 member totals (OW, BG, Duels, 42 medals) round trip and validation", function()
+	T.eq(Codec.PROTO, 5)
 	local ach = 2 ^ 31 + 2 ^ 39 + 2 ^ 41 -- medals 32, 40, 42
 	local rec = Codec.Seal({
 		k = "m", author = "Olaf-Stormborn", ts = NOW,
@@ -258,4 +258,32 @@ T.test("record: PROTO 4 member totals (OW, BG, Duels, 42 medals) round trip and 
 	T.eq(Codec.DecodeRecord("mOlaf~1~1~1~1~1~1"), nil, "old 7-field m-record rejected")
 	-- Extra 12th field rejected
 	T.eq(Codec.DecodeRecord(rec.wire .. "~1"), nil, "12-field m-record rejected")
+end)
+
+T.test("gold share: encodes gold bounties, claims and debts; refuses non-gold records", function()
+	local goldBounty = Codec.Seal({ k = "b", scope = "p", name = "Grimtusk", author = "Olaf", mby = "Olaf",
+		ts = NOW, at = NOW, points = 20, gold = 50, silver = 25, reward = "STV" })
+	local wire = T.ok(Codec.EncodeGoldShare(goldBounty), "gold+silver bounty encodes")
+	local back = T.ok(Codec.DecodeGoldShare(wire), "gold+silver bounty decodes")
+	T.eq(back.id, goldBounty.id)
+	T.eq(back.gold, 50)
+	T.eq(back.silver, 25)
+
+	local silverOnly = Codec.Seal({ k = "b", scope = "p", name = "Grimtusk", author = "Olaf", mby = "Olaf",
+		ts = NOW, at = NOW, points = 10, gold = 0, silver = 50, reward = "" })
+	local sBack = T.ok(Codec.DecodeGoldShare(Codec.EncodeGoldShare(silverOnly)), "silver-only bounty shares cleanly")
+	T.eq(sBack.gold, 0)
+	T.eq(sBack.silver, 50)
+
+	local ptsOnly = Codec.Seal({ k = "b", scope = "p", name = "Grimtusk", author = "Olaf", mby = "Olaf",
+		ts = NOW, at = NOW, points = 20, gold = 0, silver = 0, reward = "" })
+	T.eq(Codec.EncodeGoldShare(ptsOnly), nil, "points-only bounty not shared as gold")
+
+	local reportRec = report()
+	T.eq(Codec.EncodeGoldShare(reportRec), nil, "hit list report refused")
+	T.eq(Codec.DecodeGoldShare("G" .. Util.Enc(Codec.PROTO) .. reportRec.wire), nil, "forged report refused")
+
+	local claim = Codec.Seal({ k = "k", scope = "p", key = "grimtusk", poster = "Olaf", author = "Kari",
+		ts = NOW + 5, count = 1 })
+	T.ok(Codec.DecodeGoldShare(Codec.EncodeGoldShare(claim)), "claim round-trips")
 end)

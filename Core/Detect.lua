@@ -242,7 +242,7 @@ function Detect.IsAllyGuild(guildName)
 	local gkey = Util.Fold(Util.Clean(guildName, ns.Codec.MAX_GUILD))
 	if gkey == "" then return false end
 
-	local myGuild = (ns.session and ns.session.guild) or (ns.Roster and ns.Roster.GuildName())
+	local myGuild = (ns.session and not ns.session.personal and ns.session.guild) or (ns.Roster and ns.Roster.GuildName())
 	if myGuild and Util.Fold(myGuild) == gkey then return true end
 
 	local mine = Detect.MyFaction()
@@ -358,6 +358,10 @@ local function handle(unit)
 			if ns.Sightings then ns.Sightings:Report(key, info) end
 		end
 		ns:Fire("LISTED_UNIT", unit, key)
+		if ns.Bounties then
+			local _, _, _, gold, silver = ns.Bounties:Worth(info, key)
+			if (gold or 0) > 0 or (silver or 0) > 0 then ns:Fire("BOUNTY_UNIT", unit, info, gold, silver) end
+		end
 		return
 	end
 
@@ -370,6 +374,10 @@ local function handle(unit)
 		ns:Fire("LISTED_GUILD_UNIT", unit, info)
 	end
 	if bounty and not alerted then ns.Alerts:Bounty(info, bounty) end
+	if ns.Bounties then
+		local _, _, _, gold, silver = ns.Bounties:Worth(info)
+		if (gold or 0) > 0 or (silver or 0) > 0 then ns:Fire("BOUNTY_UNIT", unit, info, gold, silver) end
+	end
 end
 
 --- Look at a unit; safe to call for anything, at any time.

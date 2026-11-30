@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Duels &amp; World PvP Hotspots</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="slide" style="--glow-x:40%;--glow-y:58%">
+	<div class="copy" style="top:150px;width:900px">
+		<div class="kicker">History</div>
+		<h1 class="headline one">Every duel <em>on file</em></h1>
+	</div>
+	<p class="lede side" style="left:820px;top:158px;width:1010px">The last 200 duels, with your win rate, best streak and record against every opponent and class. Below them: the zones where your guild has met world PvP in the last hour.</p>
+	<ul class="points" style="position:absolute;left:1316px;top:650px;width:520px;margin:0">
+		<li><div class="mark" data-i="sword"></div><div><b>Saved when it ends</b><span>Who, where, how long, and who walked away.</span></div></li>
+		<li><div class="mark" data-i="crosshair"></div><div><b>Hotspots from the guild</b><span>Built from sightings, kills and radar contacts.</span></div></li>
+		<li><div class="mark" data-i="check"></div><div><b>Three duel medals</b><span>Honor Bound, Duelist and Undefeated.</span></div></li>
+	</ul>
+</div>
+<script>
+BM.add(BM.chrome());
+document.querySelectorAll(".mark[data-i]").forEach((m) => { m.innerHTML = BM.ico(m.dataset.i, 19); });
+
+const plate = (x, y, text, small) => BM.add(`<div class="plate" style="left:${x}px;top:${y}px">${text}${small ? ` <small>${small}</small>` : ""}</div>`);
+const win = '<span class="t-green">Win</span>', loss = '<span class="t-red">Loss</span>';
+const duel = (name, cls, result, len, zone, when, extra) => ({ cells: [BM.who(name, cls, 13), result, len, zone, when], ...extra });
+
+plate(76, 300, "Duels", "/bm history");
+BM.add(BM.ui("duels", 76, 332, 1.42, BM.excerpt({
+	notice: "Duels 23–9 (72% W/R) · Best streak 7 · Total kills 412 (OW 148 · BG 264)",
+	cols: [["Opponent", 240], ["Result", 90], ["Length", 80], ["Zone", 240], ["When", 150]],
+	rows: [
+		duel("Halvard Ironside", 1, win, "1:24", "Elwynn Forest", "8 min ago"),
+		duel("Halvard Ironside", 1, win, "0:58", "Elwynn Forest", "11 min ago"),
+		duel("Mira Lockwood", 4, win, "1:12", "Elwynn Forest", "29 min ago", { hover: true, k: "hover" }),
+		duel("Mira Lockwood", 4, loss, "0:41", "Elwynn Forest", "34 min ago"),
+		duel("Edrik Vale", 2, win, "3:47", "Dun Morogh", "2 h ago"),
+		duel("Tobias Wren", 5, loss, "2:05", "Dun Morogh", "2 h ago"),
+		duel("Selwyn Marsh", 9, win, "1:36", "Stranglethorn Vale", "1 d ago"),
+		duel("Odette Hale", 11, win, "2:44", "Tanaris", "2 d ago"),
+	],
+})));
+
+// What the game's tooltip says on that row (tipHistory in UI/MainFrame.lua).
+BM.add(BM.ui("tip", 1316, 352, 1.75, BM.tip([
+	["Mira Lockwood", "#ffd100"],
+	["Win", "#8fd18f"],
+	["Vs Mira Lockwood: 4–2", "#fff"],
+	["Vs Rogue: 6–3", "#c9c7bd"],
+	["Elwynn Forest", "#c9c7bd"],
+	["29 min ago", "#a8a69c"],
+])));
+BM.callout("#tip .tip", { side: "right", gap: 40, width: 200, dy: -8, title: "Your record", text: "Against that opponent, and against their class." });
+
+const zone = (name, total, s, k, d, coords, when) => ({ cells: [`<span class="t-gold">${name}</span>`, total, s, k, d, coords, when] });
+
+plate(76, 742, "World PvP hotspots", "/bm hotspots");
+BM.add(BM.ui("hotspots", 76, 774, 1170 / 814, BM.excerpt({
+	notice: "4 active zone(s) in the last hour (from guild sightings, kills and radar).",
+	cols: [["Zone", 240], ["Activity", 80], ["Sightings", 90], ["Kills", 70], ["Deaths", 70], ["Coords", 100], ["When", 140]],
+	rows: [
+		zone("Stranglethorn Vale", 14, 6, 5, 2, "31, 48", "3 min ago"),
+		zone("Hillsbrad Foothills", 9, 4, 2, 2, "62, 20", "11 min ago"),
+		zone("Tanaris", 4, 2, 1, 0, "51, 28", "34 min ago"),
+		zone("The Hinterlands", 2, 1, 0, 1, '<span class="t-grey">–</span>', "52 min ago"),
+	],
+})));
+</script>
+</body>
+</html>

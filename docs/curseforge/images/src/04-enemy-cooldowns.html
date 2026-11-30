@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enemy Cooldown Tracker</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="slide" style="--glow-x:64%;--glow-y:42%">
+	<div class="copy" style="top:190px;width:560px">
+		<div class="kicker">Duels · World PvP · Battlegrounds</div>
+		<h1 class="headline">Their cooldowns, <em>your clock</em></h1>
+		<p class="lede">Six slots for the opponent in front of you: the PvP trinket and five cooldowns picked for their class.</p>
+		<ul class="points">
+			<li><div class="mark" id="m1"></div><div><b>Starts by itself</b><span>When the game lets an addon read the cast.</span></div></li>
+			<li><div class="mark" id="m2"></div><div><b>Or one press</b><span>Click a slot, or bind Slot 1–6 and Reset.</span></div></li>
+			<li><div class="mark" id="m3"></div><div><b>Gold when it is back</b><span>The border flashes as a cooldown comes up.</span></div></li>
+		</ul>
+		<div class="cmds">
+			<div class="cmd">/bm cd</div>
+			<div class="cmd">/bm cd test <span>preview</span></div>
+		</div>
+	</div>
+</div>
+<script>
+BM.add(BM.chrome({ reticle: [760, -160] }));
+document.getElementById("m1").innerHTML = BM.ico("clock", 19);
+document.getElementById("m2").innerHTML = BM.ico("crosshair", 19);
+document.getElementById("m3").innerHTML = BM.ico("check", 19);
+
+const plate = (x, y, text, small) => BM.add(`<div class="plate" style="left:${x}px;top:${y}px">${text}${small ? ` <small>${small}</small>` : ""}</div>`);
+
+// A duel against a mage.
+plate(764, 158, "In a duel", "on by default");
+BM.add(BM.ui("duel", 764, 190, 4, BM.cooldowns({
+	name: "Vexara Nightfall", class: 8, mode: "duel",
+	slots: [
+		{ icon: "trinket", cd: "4m", frac: 228 / 300 },
+		{ icon: "blink", flash: true },
+		{ icon: "nova", cd: "12", frac: 12 / 25 },
+		{ icon: "counter", cd: "8.4", frac: 8.4 / 30 },
+		{ icon: "block" },
+		{ icon: "snap", cd: "9m", frac: 520 / 600 },
+	],
+})));
+
+[
+	["PvP Trinket", "5 min"], ["Blink", "15 s"], ["Frost Nova", "25 s"],
+	["Counterspell", "30 s"], ["Ice Block", "5 min"], ["Cold Snap", "10 min"],
+].forEach((s, i) => BM.callout(`#duel [data-k="slot${i + 1}"]`, { side: "below", gap: 40, width: 156, small: true, title: s[0], text: s[1] }));
+
+// The same bar for whoever you fight next: a rogue in the open world, a warrior in a battleground.
+plate(764, 712, "Open world", "on by default");
+BM.add(BM.ui("world", 764, 744, 2.1, BM.cooldowns({
+	name: "Grimtusk Bloodaxe", class: 4, mode: "world",
+	slots: [
+		{ icon: "trinket" },
+		{ icon: "kidney", cd: "14", frac: 14 / 20 },
+		{ icon: "evasion", cd: "3m", frac: 170 / 300 },
+		{ icon: "sprint" },
+		{ icon: "blind" },
+		{ icon: "vanish", cd: "5m", frac: 290 / 300 },
+	],
+})));
+
+plate(1321, 712, "Battleground", "optional");
+BM.add(BM.ui("bg", 1321, 744, 2.1, BM.cooldowns({
+	name: "Morgash Gorefist", class: 1, mode: "bg",
+	slots: [
+		{ icon: "trinket", cd: "2m", frac: 95 / 300 },
+		{ icon: "intercept", cd: "22", frac: 22 / 30 },
+		{ icon: "disarm" },
+		{ icon: "rage" },
+		{ icon: "shout", cd: "3m", frac: 150 / 180 },
+		{ icon: "wish" },
+	],
+})));
+</script>
+</body>
+</html>

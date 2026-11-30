@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New in 0.6.0</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+<style>
+	.points { gap: 15px; margin-top: 30px; }
+	.points b { font-size: 23px; }
+	.points span { font-size: 18.5px; margin-top: 3px; }
+</style>
+</head>
+<body>
+<div class="slide" style="--glow-x:68%;--glow-y:48%">
+	<div class="copy" style="top:168px;width:610px">
+		<div class="kicker">Version 0.6.0</div>
+		<h1 class="headline">Business is <em>expanding</em></h1>
+		<p class="lede">Battlegrounds, duels, and a ledger that keeps the books.</p>
+		<ul class="points">
+			<li><div class="mark" data-i="crosshair"></div><div><b>BG Targets &amp; flag carriers</b><span>Click-to-target enemy list that works in combat.</span></div></li>
+			<li><div class="mark" data-i="clock"></div><div><b>BG Timers &amp; score projection</b><span>Gates, bases, flags, rez waves and who wins.</span></div></li>
+			<li><div class="mark" data-i="stealth"></div><div><b>Enemy cooldown tracker</b><span>Your opponent's trinket and key cooldowns.</span></div></li>
+			<li><div class="mark" data-i="list"></div><div><b>History, duels &amp; hotspots</b><span>200 scoreboards and 200 duels, kept.</span></div></li>
+			<li><div class="mark" data-i="book"></div><div><b>War Ledger &amp; wishlist</b><span>Honor, marks, reputations and what to buy next.</span></div></li>
+			<li><div class="mark" data-i="sword"></div><div><b>Open World, BG &amp; Total kills</b><span>Ranks count all of it. 42 medals to earn.</span></div></li>
+		</ul>
+	</div>
+</div>
+<script>
+BM.add(BM.chrome({ reticle: [800, 20] }));
+document.querySelectorAll(".mark[data-i]").forEach((m) => { m.innerHTML = BM.ico(m.dataset.i, 19); });
+
+// Left stack: timers, cooldowns, a cut of the History list. Right: targets.
+BM.add(BM.ui("timers", 770, 196, 2, BM.bgTimers({
+	bars: [
+		{ label: "Resurrection wave", side: "rez", time: "12.4s", frac: 12.4 / 30 },
+		{ label: "Gold Mine", side: "alliance", time: "18.3s", frac: 18.3 / 60 },
+		{ label: "Blacksmith", side: "alliance", time: "42.6s", frac: 42.6 / 60 },
+	],
+	proj: '<span style="color:#ff7070">HORDE</span> wins in 6:05 · 1–2 · need 3 bases',
+})));
+
+BM.add(BM.ui("cooldowns", 770, 484, 520 / 249, BM.cooldowns({
+	name: "Vexara Nightfall", class: 8, mode: "duel",
+	slots: [
+		{ icon: "trinket", cd: "4m", frac: 228 / 300 },
+		{ icon: "blink", flash: true },
+		{ icon: "nova", cd: "12", frac: 12 / 25 },
+		{ icon: "counter", cd: "8.4", frac: 8.4 / 30 },
+		{ icon: "block" },
+		{ icon: "snap", cd: "9m", frac: 520 / 600 },
+	],
+})));
+
+const win = '<span class="t-green">Win</span>', loss = '<span class="t-red">Loss</span>';
+BM.add(BM.ui("history", 770, 676, 520 / 370, BM.excerpt({
+	cols: [["Battleground", 200], ["Result", 76], ["Length", 70]],
+	rows: [
+		{ cells: ["Arathi Basin", win, "18:42"] },
+		{ cells: ["Warsong Gulch", win, "14:07"] },
+		{ cells: ["Warsong Gulch", loss, "22:31"] },
+		{ cells: ["Darkspear Islands", win, "16:55"] },
+	],
+})));
+
+BM.add(BM.ui("targets", 1324, 196, 520 / 240, BM.bgTargets({
+	efc: { k: "efc", name: "Zulrakka Venomtongue", class: 7, hp: 0.58 },
+	afc: { k: "afc", name: "Olaf Stormborn", class: 1, hp: 0.86 },
+	rows: [
+		{ k: "kos", name: "Grimtusk Bloodaxe", class: 4, tag: "skull" },
+		{ name: "Vexara Nightfall", class: 8 },
+		{ name: "Zulrakka Venomtongue", class: 7, hp: 0.58, fc: true },
+		{ k: "coin", name: "Morgash Gorefist", class: 1, tag: "coin" },
+		{ name: "Tavok Stonehoof", class: 11 },
+		{ k: "guild", name: "Vashka Grimveil", class: 9, tag: "guild" },
+		{ name: "Drakka Farshot", class: 3 },
+		{ k: "hp", name: "Urgoth Skullsplitter", class: 1, hp: 0.34 },
+		{ name: "Nazuri Bonecaller", class: 7 },
+		{ k: "click", name: "Zinjo Frostmaw", class: 8 },
+	],
+})));
+</script>
+</body>
+</html>

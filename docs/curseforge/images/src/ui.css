@@ -1,0 +1,378 @@
+/* Listing images for Business Meeting - PvP.
+   The slide is 1920 x 1080. The addon's own frames are drawn at their in-game
+   pixel sizes (see UI/*.lua) inside .ui, which scales them up.
+   Original artwork only: class and spell icons are stand-ins drawn here. */
+
+:root {
+	--panel: #101216;
+	--well: #08090b;
+	--edge: #2b2f36;
+	--steel: #3a3f48;
+	--gold: #d4a94e;
+	--text: #e6e3da;
+	--soft: #c5c8ce;
+	--muted: #9aa0a9;
+	--red: #ff8a80;
+	--amber: #ffb347;
+	--coin: #f0c75e;
+	--grey: #a9a69b;
+	--green: #8fd18f;
+	--blue: #69a8ff;
+	--tie: #d8443a;
+	--caps: "Arial Narrow", "Avenir Next Condensed", "Helvetica Neue", sans-serif;
+	--game: "Optima", "Palatino", "Georgia", serif;
+	--copy: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+	width: 1920px;
+	height: 1080px;
+	overflow: hidden;
+	background: #0b0c0f;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------------ slide */
+
+.slide {
+	position: relative;
+	width: 1920px;
+	height: 1080px;
+	overflow: hidden;
+	color: var(--text);
+	font-family: var(--copy);
+	background:
+		radial-gradient(1100px 760px at var(--glow-x, 68%) var(--glow-y, 52%), #1b1f26 0%, #111317 46%, #0b0c0f 100%);
+}
+
+.slide::before {
+	/* a faint survey grid, fading out toward the edges */
+	content: "";
+	position: absolute;
+	inset: 0;
+	background:
+		repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 60px),
+		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 60px);
+	-webkit-mask-image: radial-gradient(1000px 700px at var(--glow-x, 68%) var(--glow-y, 52%), #000 0%, transparent 100%);
+	mask-image: radial-gradient(1000px 700px at var(--glow-x, 68%) var(--glow-y, 52%), #000 0%, transparent 100%);
+}
+
+.reticle {
+	/* the crosshair from the logo, very faint, behind the frames */
+	position: absolute;
+	width: 1000px;
+	height: 1000px;
+	opacity: 0.05;
+	pointer-events: none;
+}
+
+.frame {
+	position: absolute;
+	inset: 24px;
+	border: 1px solid #23262c;
+	pointer-events: none;
+}
+.frame i {
+	position: absolute;
+	width: 60px;
+	height: 60px;
+	border: 0 solid var(--gold);
+}
+.frame i:nth-child(1) { left: -1px; top: -1px; border-left-width: 6px; border-top-width: 6px; }
+.frame i:nth-child(2) { right: -1px; top: -1px; border-right-width: 6px; border-top-width: 6px; }
+.frame i:nth-child(3) { right: -1px; bottom: -1px; border-right-width: 6px; border-bottom-width: 6px; }
+.frame i:nth-child(4) { left: -1px; bottom: -1px; border-left-width: 6px; border-bottom-width: 6px; }
+
+.brand {
+	position: absolute;
+	left: 76px;
+	top: 64px;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	font: 700 25px/1 var(--caps);
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+}
+.brand svg { width: 42px; height: 42px; display: block; }
+.brand em { font-style: normal; color: var(--gold); }
+
+.tag {
+	position: absolute;
+	right: 76px;
+	top: 66px;
+	padding: 9px 16px 8px;
+	border: 2px solid var(--gold);
+	color: var(--gold);
+	font: 700 19px/1 var(--caps);
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+
+.copy { position: absolute; left: 76px; }
+.kicker {
+	color: var(--gold);
+	font: 700 21px/1 var(--caps);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+}
+.headline {
+	margin-top: 18px;
+	font: 700 88px/0.94 var(--caps);
+	letter-spacing: 0.005em;
+	text-transform: uppercase;
+	color: #f2efe6;
+}
+.headline em { font-style: normal; color: var(--gold); }
+.lede {
+	margin-top: 26px;
+	font: 400 25px/1.42 var(--copy);
+	color: var(--soft);
+	text-wrap: pretty;
+}
+.lede b { color: #f2efe6; font-weight: 600; }
+
+.cmds { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; }
+.cmd {
+	padding: 9px 14px 8px;
+	background: #08090b;
+	border: 1px solid var(--steel);
+	font: 500 20px/1 "SF Mono", "Menlo", monospace;
+	color: var(--coin);
+}
+.cmd span { color: var(--muted); }
+
+.points { margin-top: 34px; list-style: none; display: grid; gap: 20px; }
+.points li { display: grid; grid-template-columns: 34px 1fr; gap: 14px; align-items: start; }
+.points .mark {
+	width: 34px; height: 34px;
+	display: grid; place-items: center;
+	border: 1px solid #6a5527;
+	background: #17140b;
+	color: var(--gold);
+}
+.points .mark svg { width: 19px; height: 19px; display: block; }
+.points b {
+	display: block;
+	font: 700 25px/1.1 var(--caps);
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: #f2efe6;
+}
+.points span { display: block; margin-top: 5px; font: 400 20px/1.35 var(--copy); color: var(--muted); }
+
+.footnote {
+	position: absolute;
+	left: 76px;
+	right: 76px;
+	bottom: 52px;
+	display: flex;
+	justify-content: space-between;
+	font: 700 15px/1 var(--caps);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: #6f747d;
+}
+.footnote span:last-child { letter-spacing: 0.08em; color: #5d626a; }
+
+/* a caption above a frame: which battleground, which view */
+.plate {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font: 700 17px/1 var(--caps);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--gold);
+	white-space: nowrap;
+}
+.plate::before { content: ""; width: 22px; height: 2px; background: var(--gold); }
+.plate small { font: inherit; color: var(--muted); letter-spacing: 0.12em; }
+
+/* a note with a leader line to a part of a frame */
+.callout { position: absolute; width: 330px; }
+.callout b {
+	display: block;
+	font: 700 21px/1.05 var(--caps);
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--gold);
+}
+.callout span { display: block; margin-top: 5px; font: 400 18px/1.32 var(--copy); color: var(--soft); }
+.callout.small b { font-size: 18px; letter-spacing: 0.06em; }
+.callout.small span { font-size: 17px; margin-top: 3px; }
+.callout.right-of { text-align: left; }
+.callout.left-of { text-align: right; }
+.leader { position: absolute; height: 2px; background: linear-gradient(90deg, rgba(212, 169, 78, 0.25), var(--gold)); }
+.leader.flip { background: linear-gradient(270deg, rgba(212, 169, 78, 0.25), var(--gold)); }
+.leader.down { width: 2px; background: linear-gradient(0deg, rgba(212, 169, 78, 0.25), var(--gold)); }
+.dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--gold); border-radius: 50%; box-shadow: 0 0 0 4px rgba(212, 169, 78, 0.18); }
+
+/* --------------------------------------------------- the addon's frames */
+
+.ui { position: absolute; }
+.ui > .scale { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+.ui.shadow { filter: drop-shadow(0 30px 50px rgba(0, 0, 0, 0.6)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)); }
+
+.g { font-family: var(--game); font-size: 10.5px; line-height: 1; color: #fff; text-shadow: 0.5px 0.6px 0 rgba(0, 0, 0, 0.8); white-space: nowrap; }
+.c { font-family: var(--caps); text-transform: uppercase; line-height: 1; white-space: nowrap; text-shadow: 0.5px 0.6px 0 rgba(0, 0, 0, 0.7); }
+
+.panel {
+	position: relative;
+	background: rgba(16, 18, 22, 0.97);
+	border: 1px solid var(--edge);
+}
+.panel > .br { position: absolute; width: 14px; height: 14px; border: 0 solid var(--gold); z-index: 5; }
+.panel > .br.tl { left: -1px; top: -1px; border-left-width: 2px; border-top-width: 2px; }
+.panel > .br.tr { right: -1px; top: -1px; border-right-width: 2px; border-top-width: 2px; }
+.panel > .br.bl { left: -1px; bottom: -1px; border-left-width: 2px; border-bottom-width: 2px; }
+.panel > .br.rb { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; }
+.panel > * { position: absolute; }
+
+.btn {
+	display: grid;
+	place-items: center;
+	background: var(--panel);
+	border: 1px solid var(--steel);
+	color: var(--soft);
+	font: 400 12px/1 var(--caps);
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+.btn.selected { background: #1c180d; border-color: var(--gold); color: var(--gold); }
+.btn.danger { background: #7a1418; border-color: #e5484d; color: #fff; }
+.btn.disabled { border-color: var(--edge); color: #7d828c; }
+.btn.tab { background: none; border: 0; color: var(--muted); }
+.btn.tab.selected { color: var(--gold); }
+.btn.tab.selected::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--gold); }
+
+.ico { display: inline-block; vertical-align: -2px; }
+.ico svg, .cls svg, .spell svg { display: block; width: 100%; height: 100%; }
+.cls { display: inline-block; vertical-align: middle; flex: none; }
+
+/* HUD: title row shared by BG Targets, BG Timers and Enemy Cooldowns */
+.hud-title { left: 10px; top: 7px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); }
+.hud-title svg { width: 14px; height: 14px; display: block; }
+.hud-x { top: 6px; right: 6px; width: 18px; height: 16px; }
+.hud-r { top: 6px; right: 26px; width: 18px; height: 16px; }
+
+/* BG Targets */
+.trow { left: 8px; display: flex; align-items: center; }
+.trow .cls { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
+.trow .bar { position: absolute; right: 0; top: 50%; transform: translateY(-50%); background: #08090b; border: 1px solid var(--steel); overflow: hidden; }
+.trow .fill { position: absolute; left: 0; top: 0; bottom: 0; }
+.trow .name { position: absolute; left: 5px; top: 0; bottom: 0; display: flex; align-items: center; gap: 0.35em; }
+.trow .tags { position: absolute; right: 4px; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; font-size: 10px; }
+
+/* BG Timers */
+.tbar { left: 8px; right: 8px; height: 20px; background: #08090b; border: 1px solid var(--steel); overflow: hidden; }
+.tbar .fill { position: absolute; left: 0; top: 0; bottom: 0; }
+.tbar .label { position: absolute; left: 6px; top: 0; bottom: 0; display: flex; align-items: center; }
+.tbar .time { position: absolute; right: 6px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 12px; color: #fff; text-transform: none; }
+.tproj { left: 10px; right: 10px; bottom: 7px; text-align: center; font-size: 11px; color: #fff; }
+
+/* Enemy Cooldowns */
+.slot { top: 28px; width: 34px; height: 34px; background: var(--well); border: 1px solid var(--steel); }
+.slot.flash { border-color: var(--gold); box-shadow: 0 0 6px rgba(212, 169, 78, 0.55); }
+.slot .spell { position: absolute; inset: 1px; }
+.slot.cd .spell { filter: brightness(0.75); }
+.slot .shade { position: absolute; inset: 1px; background: rgba(0, 0, 0, 0.5); }
+.slot .key { position: absolute; left: 2px; top: 1px; font-size: 10px; color: var(--soft); }
+.slot .num { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 2px; font-size: 14px; color: #fff; text-transform: none; }
+.slot .drain { position: absolute; left: 1px; bottom: 1px; height: 4px; background: var(--gold); }
+
+/* The main window and the scoreboard dialog */
+.win-title { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--text); }
+.win-title svg { width: 22px; height: 22px; display: block; }
+.win-title em { font-style: normal; color: var(--gold); }
+.win-title small { margin-left: 2px; font: 400 11px/1 var(--caps); color: var(--muted); padding-top: 3px; text-transform: none; }
+.rule { left: 1px; right: 1px; height: 1px; background: var(--edge); }
+.notice { color: #8a8a8a; }
+.head { font-size: 11px; color: var(--muted); }
+.list { overflow: hidden; }
+.row { position: absolute; left: 0; right: 0; }
+.row.alt { background: rgba(255, 255, 255, 0.025); }
+.row.sel { background: rgba(140, 41, 31, 0.45); }
+.row.hover { background: rgba(255, 255, 255, 0.07); }
+.row.foe { background: rgba(140, 36, 31, 0.11); }
+.row.foe.alt { background: rgba(140, 36, 31, 0.18); }
+.row.friend { background: rgba(36, 92, 140, 0.11); }
+.row.friend.alt { background: rgba(36, 92, 140, 0.18); }
+.cell { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+.cell .cls { margin-right: 0.35em; vertical-align: -2.5px; }
+.slider { width: 12px; background: #0a0a0d; border: 1px solid #24262e; }
+.slider i { position: absolute; left: 0; width: 10px; background: var(--gold); }
+.search { background: var(--well); border: 1px solid var(--steel); }
+.status { color: #8a8a8a; }
+
+.t-red { color: var(--red); }
+.t-amber { color: var(--amber); }
+.t-gold { color: var(--coin); }
+.t-grey { color: var(--grey); }
+.t-green { color: var(--green); }
+.t-blue { color: var(--blue); }
+.t-epic { color: #b168f0; }
+.t-rare { color: #3d8ff0; }
+
+/* the game's tooltip, drawn plainly */
+.tip {
+	position: absolute;
+	padding: 9px 11px;
+	background: rgba(8, 9, 14, 0.96);
+	border: 1px solid #5b5f68;
+	border-radius: 4px;
+	display: grid;
+	gap: 5px;
+	font: 400 11.5px/1.15 var(--game);
+	color: #fff;
+	white-space: nowrap;
+}
+.tip .t1 { font-size: 13px; }
+
+/* a line of chat */
+.chat {
+	position: absolute;
+	padding: 12px 18px;
+	background: rgba(0, 0, 0, 0.55);
+	border-left: 3px solid var(--tie);
+	font: 400 22px/1.2 var(--game);
+	color: #fff;
+	text-shadow: 1px 1px 0 #000;
+	white-space: nowrap;
+}
+.chat .bm { color: #ff5a4d; }
+
+/* ------------------------------------------- slides built around a window */
+
+.headline.one { font-size: 70px; margin-top: 14px; white-space: nowrap; }
+.lede.side { position: absolute; margin: 0; font-size: 23px; line-height: 1.42; }
+
+/* a designed list beside a window: not a frame from the addon */
+.roll { position: absolute; }
+.roll h2 {
+	font: 700 21px/1 var(--caps);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--gold);
+	padding-bottom: 14px;
+	border-bottom: 1px solid #3a3222;
+}
+.roll h2 small { font: inherit; color: var(--muted); letter-spacing: 0.12em; }
+.roll ol { list-style: none; margin-top: 6px; }
+.roll li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; align-items: start; padding: 7px 0 6px; border-bottom: 1px solid #1f2228; }
+.roll li .ico { margin-top: 3px; color: var(--gold); }
+.roll li b { display: block; font: 700 19px/1.05 var(--caps); letter-spacing: 0.06em; text-transform: uppercase; color: #f2efe6; }
+.roll li span { display: block; margin-top: 2px; font: 400 15.5px/1.2 var(--copy); color: var(--muted); }
+
+/* a gold box around the columns a slide is about */
+.spot { position: absolute; border: 2px solid rgba(212, 169, 78, 0.75); background: rgba(212, 169, 78, 0.05); box-shadow: 0 0 22px rgba(212, 169, 78, 0.14); }
+.spot::after {
+	content: attr(data-label);
+	position: absolute; left: -2px; top: 100%;
+	padding: 5px 8px 4px;
+	background: var(--gold); color: #14110a;
+	font: 700 14px/1 var(--caps); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap;
+}

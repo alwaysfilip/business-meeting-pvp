@@ -22,7 +22,7 @@ Users.RECENT = 1200 -- heard this recently counts as online when the roster cann
 Users.KEEP_DAYS = 60 -- forget members not heard from for this long
 
 -- Versions from before presence existed, by the protocol their sync speaks.
-local OLD_VERSIONS = { [1] = "v0.1.0", [2] = "v0.2.0", [3] = "v0.5.0" }
+local OLD_VERSIONS = { [1] = "v0.1.0", [2] = "v0.2.0", [3] = "v0.5.0", [4] = "v0.6.0" }
 
 local function between(range)
 	return range[1] + (range[2] - range[1]) * math.random()
@@ -52,9 +52,9 @@ function Users:Book()
 	return data.users
 end
 
---- A guildmate was heard using the addon. `version` is nil when only their
---- protocol number is known (a sync frame).
-function Users:Heard(name, version, proto)
+--- A guildmate or friend was heard using the addon. `version` is nil when only
+--- their protocol number is known (a sync frame). `source` is "guild" or "friend".
+function Users:Heard(name, version, proto, source)
 	local s, book = ns.session, self:Book()
 	if not book or type(name) ~= "string" then return end
 	local key = Names.Key(name)
@@ -67,6 +67,11 @@ function Users:Heard(name, version, proto)
 	end
 	e.n = name
 	e.t = GetServerTime()
+	if source then
+		local resolved = (ns.Roster and ns.Roster.IsMember(key)) and "guild" or source
+		changed = changed or e.src ~= resolved
+		e.src = resolved
+	end
 	if version then
 		changed = changed or e.v ~= version
 		e.v = version
@@ -80,7 +85,13 @@ function Users:Heard(name, version, proto)
 	if changed then ns:Fire("USERS_CHANGED") end
 end
 
---- Tell the guild this copy is here; with `ask`, also ask who else is.
+--- Send a single presence frame directly to one friend (discovery or reply).
+function Users:PingFriend(entry, ask)
+	if not (ns.session and entry and ns.settings and ns.settings.friendSync) then return false end
+	return ns.Comm.SendToFriend(entry, "sight", Codec.EncodePresence(Users.Version(), Codec.PROTO, ask))
+end
+
+--- Tell the guild and online friends this copy is here; with `ask`, also ask who else is.
 function Users:Ping(ask)
 	if not ns.session then return false end
 	local now = GetTime()
@@ -101,15 +112,31 @@ function Users:Ask()
 	if self.lastAsk and now - self.lastAsk < Users.ASK_GAP then return false end
 	self.lastAsk = now
 	Roster:Request()
+	if ns.Friends then ns.Friends:Request() end
 	return self:Ping(true)
 end
 
-function Users:OnFrame(sender, text)
+function Users:OnFrame(sender, text, source, friendEntry)
 	local s = ns.session
 	local p = Codec.DecodePresence(text)
 	if not s or not p then return end
-	self:Heard(sender, p.version, p.proto)
-	if not p.ask or Names.Key(sender) == s.meKey or self.replying then return end
+	local key = Names.Key(sender)
+	local wasKnown = ns.Friends and ns.Friends.activePeers[key] ~= nil
+	if source == "friend" and ns.Friends then ns.Friends:MarkActive(key) end
+	self:Heard(sender, p.version, p.proto, source)
+	if source == "friend" and not wasKnown and p.proto == Codec.PROTO then
+		-- Newly discovered friend peer: exchange digests promptly.
+		s.sync:ScheduleHello(GetTime() + between({ 2, 5 }))
+	end
+	if not p.ask or key == s.meKey then return end
+	if source == "friend" and friendEntry then
+		-- Reply directly to the friend who asked so we do not broadcast to everyone.
+		C_Timer.After(between({ 0.5, 2.5 }), function()
+			ns.Safe(Users.PingFriend, Users, friendEntry, false)
+		end)
+		return
+	end
+	if self.replying then return end
 	if self.lastPing and GetTime() - self.lastPing < Users.REPLY_GAP then return end
 	self.replying = true
 	C_Timer.After(between(Users.REPLY_DELAY), function()
@@ -134,20 +161,24 @@ function Users:List()
 	local now = GetServerTime()
 	local cutoff = now - Users.KEEP_DAYS * 86400
 	for key, e in pairs(book) do
-		-- Only a complete roster can say that someone has left the guild.
-		if type(e) ~= "table" or (e.t or 0) < cutoff or (Roster.complete and Roster.members[key] == nil) then
+		local isFriend = ns.Friends and ns.Friends.IsFriend(key)
+		local inGuild = Roster.members[key] ~= nil
+		-- Only drop a guild member who left the guild when they are not also a friend.
+		if type(e) ~= "table" or (e.t or 0) < cutoff or (Roster.complete and not inGuild and not isFriend) then
 			book[key] = nil
 		else
 			local online = Roster.online[key]
+			if online == nil and isFriend then online = ns.Friends.IsOnline(key) end
 			if online == nil then online = now - e.t <= Users.RECENT end
+			local src = inGuild and "guild" or (isFriend and "friend" or e.src or "guild")
 			out[#out + 1] = {
 				key = key, name = e.n or key, version = e.v or OLD_VERSIONS[e.p], proto = e.p, t = e.t,
-				online = online and true or false, standing = Users.Standing(e.p),
+				online = online and true or false, standing = Users.Standing(e.p), source = src,
 			}
 		end
 	end
 	out[#out + 1] = { key = s.meKey, name = s.me, version = Users.Version(), proto = Codec.PROTO, t = now, online = true,
-		standing = "ok", me = true }
+		standing = "ok", me = true, source = s.personal and "friend" or "guild" }
 	table.sort(out, function(a, b)
 		if a.online ~= b.online then return a.online end
 		return a.key < b.key
@@ -155,13 +186,16 @@ function Users:List()
 	return out
 end
 
---- { have, total (guild members, 0 when unknown), online, old, new }.
+--- { have, total (guild members, 0 when unknown), online, old, new, friends }.
 function Users:Summary()
 	local list = self:List()
-	local sum = { have = #list, total = Roster.total or 0, online = 0, old = 0, new = 0 }
+	local s = ns.session
+	local sum = { have = #list, total = (s and not s.personal) and (Roster.total or 0) or 0,
+		online = 0, old = 0, new = 0, friends = 0 }
 	for i = 1, #list do
 		local u = list[i]
 		if u.online then sum.online = sum.online + 1 end
+		if u.source == "friend" and not u.me then sum.friends = sum.friends + 1 end
 		if u.standing == "old" then sum.old = sum.old + 1 elseif u.standing == "new" then sum.new = sum.new + 1 end
 	end
 	if sum.total < sum.have then sum.total = 0 end -- a roster that knows fewer than we do is not the whole guild
@@ -178,4 +212,5 @@ function Users:Init()
 		if Users.nextPing and GetTime() >= Users.nextPing then ns.Safe(Users.Ping, Users) end
 	end)
 	ns:Listen("ROSTER_CHANGED", function() ns:Fire("USERS_CHANGED") end)
+	ns:Listen("FRIENDS_CHANGED", function() ns:Fire("USERS_CHANGED") end)
 end

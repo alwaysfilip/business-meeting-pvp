@@ -12,7 +12,7 @@
 -- officer can settle a debt whatever the two of them say.
 local _, ns = ...
 
-local Util, Names, Roster = ns.Util, ns.Names, ns.Roster
+local Util, Names, Roster, Fmt = ns.Util, ns.Names, ns.Roster, ns.Fmt
 local L = ns.L
 local floor = math.floor
 
@@ -22,6 +22,7 @@ local Debts = { known = {}, events = {},
 ns.Debts = Debts
 
 Debts.COPPER = 10000 -- copper in one gold
+Debts.SILVER_COPPER = 100 -- copper in one silver
 Debts.FRESH_SECONDS = 120 -- only speak about what just happened
 Debts.CHECK_EVERY = 60
 
@@ -105,14 +106,18 @@ end
 function ns:MarkSent(bid, sent)
 	local debt, s = debtOf(bid)
 	if not debt or debt.pkey ~= s.meKey then return nil end
-	return s.store:SetMark(bid, "s", sent == false and "n" or "s", s.me, GetServerTime())
+	local rec = s.store:SetMark(bid, "s", sent == false and "n" or "s", s.me, GetServerTime())
+	if rec and ns.Bounties then ns.Bounties:ShareGold(rec, debt.winner) end
+	return rec
 end
 
 --- The winner: "r" the gold arrived, "x" it has not, "n" neither.
 function ns:MarkReceived(bid, state)
 	local debt, s = debtOf(bid)
 	if not debt or debt.wkey ~= s.meKey then return nil end
-	return s.store:SetMark(bid, "w", state or "r", s.me, GetServerTime())
+	local rec = s.store:SetMark(bid, "w", state or "r", s.me, GetServerTime())
+	if rec and ns.Bounties then ns.Bounties:ShareGold(rec, debt.poster) end
+	return rec
 end
 
 --- An officer closes a debt, whatever the two parties say.
@@ -138,13 +143,15 @@ function Debts:GoldSent(toKey, copper)
 	local now = GetServerTime()
 	local n = 0
 	for _, d in ipairs(s.store:Debts(now)) do
-		local price = d.gold * Debts.COPPER
+		local price = d.copper or ((d.gold or 0) * Debts.COPPER + (d.silver or 0) * Debts.SILVER_COPPER)
 		if d.pkey == s.meKey and (d.state == "owed" or d.state == "disputed") and same(toKey, d.winner)
 			and copper >= price then
-			if s.store:SetMark(d.bounty.id, "s", "s", s.me, now) then
+			local rec = s.store:SetMark(d.bounty.id, "s", "s", s.me, now)
+			if rec then
+				if ns.Bounties then ns.Bounties:ShareGold(rec, d.winner) end
 				copper = copper - price
 				n = n + 1
-				ns:Print(L.MSG_DEBT_SENT_YOU:format(d.gold, Names.Display(d.winner), subject(d.bounty)))
+				ns:Print(L.MSG_DEBT_SENT_YOU:format(Fmt.Money(d.gold, d.silver), Names.Display(d.winner), subject(d.bounty)))
 			end
 		end
 	end
@@ -159,12 +166,14 @@ function Debts:GoldReceived(fromKey, copper)
 	local now = GetServerTime()
 	local n = 0
 	for _, d in ipairs(s.store:Debts(now)) do
-		local price = d.gold * Debts.COPPER
+		local price = d.copper or ((d.gold or 0) * Debts.COPPER + (d.silver or 0) * Debts.SILVER_COPPER)
 		if d.wkey == s.meKey and d.open and same(fromKey, d.poster) and copper >= price then
-			if s.store:SetMark(d.bounty.id, "w", "r", s.me, now) then
+			local rec = s.store:SetMark(d.bounty.id, "w", "r", s.me, now)
+			if rec then
+				if ns.Bounties then ns.Bounties:ShareGold(rec, d.poster) end
 				copper = copper - price
 				n = n + 1
-				ns:Print(L.MSG_DEBT_RECEIVED_YOU:format(d.gold, Names.Display(d.poster), subject(d.bounty)))
+				ns:Print(L.MSG_DEBT_RECEIVED_YOU:format(Fmt.Money(d.gold, d.silver), Names.Display(d.poster), subject(d.bounty)))
 			end
 		end
 	end
@@ -319,36 +328,39 @@ function Debts:Remind()
 	local now = GetServerTime()
 	local n = 0
 	for _, d in ipairs(self:Mine("poster")) do
+		local amount = Fmt.Money(d.gold, d.silver)
 		if d.late then
-			ns:Print(L.DEBT_YOU_OWE_LATE:format(d.gold, Names.Display(d.winner), subject(d.bounty)))
+			ns:Print(L.DEBT_YOU_OWE_LATE:format(amount, Names.Display(d.winner), subject(d.bounty)))
 			n = n + 1
 		elseif d.state ~= "sent" then
-			ns:Print(L.DEBT_YOU_OWE:format(Names.Display(d.winner), d.gold, subject(d.bounty), Debts.Left(d, now)))
+			ns:Print(L.DEBT_YOU_OWE:format(Names.Display(d.winner), amount, subject(d.bounty), Debts.Left(d, now)))
 			n = n + 1
 		end
 	end
 	for _, d in ipairs(self:Mine("winner")) do
+		local amount = Fmt.Money(d.gold, d.silver)
 		if d.state == "sent" then
-			ns:Print(L.DEBT_SENT_TO_YOU:format(Names.Display(d.poster), d.gold, subject(d.bounty)))
+			ns:Print(L.DEBT_SENT_TO_YOU:format(Names.Display(d.poster), amount, subject(d.bounty)))
 		else
-			ns:Print(L.DEBT_OWES_YOU:format(Names.Display(d.poster), d.gold, subject(d.bounty), Debts.Left(d, now)))
+			ns:Print(L.DEBT_OWES_YOU:format(Names.Display(d.poster), amount, subject(d.bounty), Debts.Left(d, now)))
 		end
 		n = n + 1
 	end
 	return n
 end
 
---- A gold bounty was just won (the claim record arrived or was written).
+--- A coin bounty was just won (the claim record arrived or was written).
 local function onClaim(rec, old)
 	local s = ns.session
 	if not s or old or not ns.settings.chat then return end
 	if GetServerTime() - rec.ts > Debts.FRESH_SECONDS then return end
 	local bounty = s.store:Get(rec.bid)
 	if not bounty or s.store:Winner(bounty) ~= rec then return end
+	local amount = Fmt.Money(bounty.gold, bounty.silver)
 	if bounty.akey == s.meKey then
-		ns:Print(L.MSG_DEBT_NEW_YOU:format(Names.Display(rec.author), subject(bounty), bounty.gold))
+		ns:Print(L.MSG_DEBT_NEW_YOU:format(Names.Display(rec.author), subject(bounty), amount))
 	elseif rec.akey == s.meKey then
-		ns:Print(L.MSG_DEBT_NEW_WINNER:format(subject(bounty), Names.Display(bounty.author), bounty.gold))
+		ns:Print(L.MSG_DEBT_NEW_WINNER:format(subject(bounty), Names.Display(bounty.author), amount))
 	end
 end
 
@@ -362,13 +374,14 @@ function Debts.Announce(rec, sender)
 	if not debt then return end
 	local poster, winner = debt.pkey == s.meKey, debt.wkey == s.meKey
 	local who = Names.Display(rec.author)
+	local amount = Fmt.Money(debt.gold, debt.silver)
 	if rec.role == "s" and rec.state == "s" and winner then
-		ns:Print(L.DEBT_SENT_TO_YOU:format(who, debt.gold, subject(bounty)))
+		ns:Print(L.DEBT_SENT_TO_YOU:format(who, amount, subject(bounty)))
 	elseif rec.role == "w" and rec.akey == debt.wkey and poster then
 		if rec.state == "r" then
-			ns:Print(L.MSG_DEBT_CONFIRMED:format(who, debt.gold, subject(bounty)))
+			ns:Print(L.MSG_DEBT_CONFIRMED:format(who, amount, subject(bounty)))
 		elseif rec.state == "x" then
-			ns:Print(L.MSG_DEBT_DISPUTED:format(who, debt.gold, subject(bounty)))
+			ns:Print(L.MSG_DEBT_DISPUTED:format(who, amount, subject(bounty)))
 		end
 	elseif rec.role == "o" and rec.state == "o" and (poster or winner) then
 		ns:Print(L.MSG_DEBT_SETTLED:format(who, subject(bounty)))
@@ -386,10 +399,11 @@ function Debts:Check()
 		local was = self.known[id]
 		self.known[id] = d.late
 		if d.late and was == false and ns.settings.chat then
+			local amount = Fmt.Money(d.gold, d.silver)
 			if d.pkey == s.meKey then
-				ns:Print(L.DEBT_YOU_OWE_LATE:format(d.gold, Names.Display(d.winner), subject(d.bounty)))
+				ns:Print(L.DEBT_YOU_OWE_LATE:format(amount, Names.Display(d.winner), subject(d.bounty)))
 			else
-				ns:Print(L.MSG_DISHONORED:format(Names.Display(d.poster), d.gold, Names.Display(d.winner), subject(d.bounty)))
+				ns:Print(L.MSG_DISHONORED:format(Names.Display(d.poster), amount, Names.Display(d.winner), subject(d.bounty)))
 			end
 			ns:Fire("PROGRESS_CHANGED")
 		end

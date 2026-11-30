@@ -41,12 +41,17 @@ function Dialog:Build()
 	pointsHint:SetPoint("LEFT", f.points, "RIGHT", 8, 0)
 
 	local goldLabel = W.Caption(f, L.FIELD_GOLD)
-	goldLabel:SetPoint("TOPLEFT", 196, -112)
-	f.gold = W.EditBox(f, 90, 26, 6)
-	f.gold:SetPoint("TOPLEFT", 196, -128)
+	goldLabel:SetPoint("TOPLEFT", 180, -112)
+	f.gold = W.EditBox(f, 64, 26, 6)
+	f.gold:SetPoint("TOPLEFT", 180, -128)
 	f.gold:SetNumeric(true)
-	local goldHint = W.Label(f, "GameFontDisableSmall", L.GOLD_HINT)
-	goldHint:SetPoint("LEFT", f.gold, "RIGHT", 8, 0)
+	local gTag = W.Label(f, "GameFontHighlightSmall", "|cfff0c75eg|r")
+	gTag:SetPoint("LEFT", f.gold, "RIGHT", 4, 0)
+	f.silver = W.EditBox(f, 44, 26, 2)
+	f.silver:SetPoint("LEFT", gTag, "RIGHT", 8, 0)
+	f.silver:SetNumeric(true)
+	local sTag = W.Label(f, "GameFontHighlightSmall", "|cffd0d4dcs|r")
+	sTag:SetPoint("LEFT", f.silver, "RIGHT", 4, 0)
 
 	local rewardLabel = W.Caption(f, L.FIELD_REWARD)
 	rewardLabel:SetPoint("TOPLEFT", 16, -162)
@@ -67,7 +72,7 @@ function Dialog:Build()
 	cancel:SetPoint("BOTTOMRIGHT", -16, 14)
 	cancel:SetScript("OnClick", function() f:Hide() end)
 
-	local order = { f.name, f.points, f.gold, f.reward }
+	local order = { f.name, f.points, f.gold, f.silver, f.reward }
 	for i, box in ipairs(order) do
 		box:SetScript("OnEnterPressed", function() Dialog:Submit() end)
 		box:SetScript("OnEscapePressed", function() f:Hide() end)
@@ -96,9 +101,11 @@ function Dialog:Open(opts)
 	local existing = ns.Bounties:Mine(self.scope, name)
 	if self.scope == "p" and name ~= "" then name = Names.Display(name) end
 	local gold = opts.gold or (existing and existing.gold) or 0
+	local silver = opts.silver or (existing and existing.silver) or 0
 	f.name:SetText(name)
 	f.points:SetText(tostring(opts.points or (existing and existing.points) or 10))
 	f.gold:SetText(gold > 0 and tostring(gold) or "")
+	f.silver:SetText(silver > 0 and tostring(silver) or "")
 	f.reward:SetText(opts.reward or (existing and existing.reward) or "")
 	f:Show()
 	if name == "" then f.name:SetFocus() else f.gold:SetFocus() end
@@ -108,7 +115,7 @@ function Dialog:Submit()
 	local f = self.frame
 	local name = f.name:GetText() or "" -- "First Surname" and stray spaces are sorted out by Names.Canon
 	if ns:PostBounty(self.scope, name, tonumber(f.points:GetText()) or 10, f.reward:GetText() or "",
-		tonumber(f.gold:GetText()) or 0) then
+		tonumber(f.gold:GetText()) or 0, tonumber(f.silver:GetText()) or 0) then
 		f:Hide()
 	end
 end

@@ -33,6 +33,8 @@ local CHECKS = {
 	{ "cdBG", L.OPT_CD_BG, L.OPT_CD_BG_TIP },
 	{ "capWarnings", L.OPT_CAP_WARNINGS, L.OPT_CAP_WARNINGS_TIP },
 	{ "hudFade", L.OPT_HUD_FADE, L.OPT_HUD_FADE_TIP },
+	{ "friendSync", L.OPT_FRIEND_SYNC, L.OPT_FRIEND_SYNC_TIP },
+	{ "groupBounties", L.OPT_GROUP_BOUNTIES, L.OPT_GROUP_BOUNTIES_TIP },
 }
 
 local SLIDERS = {
@@ -78,6 +80,11 @@ function Options:Init()
 				if ns.BGTargets and ns.BGTargets.ApplyAlpha then ns.BGTargets:ApplyAlpha() end
 				if ns.BGTimersUI and ns.BGTimersUI.ApplyAlpha then ns.BGTimersUI:ApplyAlpha() end
 				if ns.CooldownsUI and ns.CooldownsUI.ApplyAlpha then ns.CooldownsUI:ApplyAlpha() end
+			end)
+		elseif key == "friendSync" and setting and setting.SetValueChangedCallback then
+			setting:SetValueChangedCallback(function()
+				ns:CheckGuild()
+				if ns.settings.friendSync and ns.Users then ns.Users:Ping(true) end
 			end)
 		end
 	end

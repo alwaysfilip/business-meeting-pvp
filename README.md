@@ -65,11 +65,20 @@ What has to be understood in the middle of a fight is said plainly:
 - **Contracts.** Anyone can open a contract on an enemy player or a whole
   guild. Points go to every guildmate who lands a killing blow, and the board
   shows who has collected.
-- **Gold contracts.** A contract can also carry gold, which goes to the first
-  kill. Whoever opened it then has 48 hours to pay by mail or trade. Business
-  Meeting notices the gold leave and arrive by itself. Whoever has not paid in
-  time is **blacklisted**: no rank, no contract points and no new contracts
-  until the gold is paid.
+- **Guild & Friends list sync (automatic).** Works seamlessly with your guild
+  over the guild addon channel AND automatically discovers and syncs with
+  online same-faction Character Friends (`WHISPER`) and Battle.net Friends
+  (`BNSendGameData` in Forever) who run Business Meeting — without duplicating
+  messages to guildmates or spamming friends who don't use the addon. Also
+  works completely without a guild.
+- **Gold & silver contracts.** Contracts can carry gold and/or silver (down to
+  silver pieces, e.g. `50s`, `2g 50s`, `1.5g`). Coin contracts automatically
+  sync across your guild and friends, are shared with other Business Meeting
+  users in your open-world party or raid so anyone in your group can see and
+  claim them, and display a coin above the target's nameplate. Whoever opened
+  it has 48 hours to pay by mail or trade; Business Meeting notices the coin
+  leave and arrive by itself. Whoever has not paid in time is **blacklisted**:
+  no rank, no contract points and no new contracts until paid.
 - **Ranks.** Your confirmed kills (Open World + BG) earn you a rank, from
   Recruit to Boogeyman. Officers can rename the ranks and move the thresholds
   for the whole guild. Guildmates see each other's OW/BG/Total kills, duels

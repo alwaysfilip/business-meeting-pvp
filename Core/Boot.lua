@@ -70,7 +70,7 @@ local SETTINGS = { banner = true, sound = true, chat = true, nameplates = true, 
 	stealthAlerts = true, radar = true, radarAuto = true, radarSound = true,
 	bgTargets = true, bgTargetsAllies = true, bgTimers = true,
 	cdTracker = true, cdDuels = true, cdWorld = true, cdBG = true,
-	capWarnings = true, hudFade = true, debug = true }
+	capWarnings = true, hudFade = true, friendSync = true, groupBounties = true, debug = true }
 -- Numeric settings: name -> { min, max }
 local NUMBERS = { revengeCount = { 2, 10 }, revengeWindow = { 5, 120 } }
 
@@ -155,23 +155,35 @@ local function postBounty(rest)
 		return
 	end
 	tail = tail or ""
-	-- A bare number is the points, a number with "g" the gold, in either
-	-- order; whatever follows is the note.
-	local points, gold
-	for _ = 1, 2 do
+	-- A bare number is the points; numbers with "g"/"gold" or "s"/"silver"
+	-- (including "2g50s" or "1.5g") are money, in any order; whatever follows
+	-- is the note.
+	local points, gold, silver
+	for _ = 1, 3 do
+		local cg, cs, afterCombo = tail:match("^(%d+)%s*g%s*(%d+)%s*s%f[%A]%s*(.*)$")
+		local fg, fs, afterDec = tail:match("^(%d+)%.(%d+)%s*g%f[%A]%s*(.*)$")
 		local g, afterGold = tail:match("^(%d+)%s*gold%f[%A]%s*(.*)$")
 		if not g then g, afterGold = tail:match("^(%d+)%s*g%f[%A]%s*(.*)$") end
+		local sv, afterSilver = tail:match("^(%d+)%s*silver%f[%A]%s*(.*)$")
+		if not sv then sv, afterSilver = tail:match("^(%d+)%s*s%f[%A]%s*(.*)$") end
 		local p, afterPoints = tail:match("^(%d+)%f[%D]%s*(.*)$")
-		if g and not gold then
-			gold, tail = g, afterGold
-		elseif p and not g and not points then
-			points, tail = p, afterPoints
+		if cg and cs and not gold and not silver then
+			gold, silver, tail = tonumber(cg), tonumber(cs), afterCombo
+		elseif fg and fs and not gold and not silver then
+			local frac = tonumber("0." .. fs) or 0
+			gold, silver, tail = tonumber(fg), math.floor(frac * 100 + 0.5), afterDec
+		elseif g and not gold then
+			gold, tail = tonumber(g), afterGold
+		elseif sv and not silver then
+			silver, tail = tonumber(sv), afterSilver
+		elseif p and not g and not sv and not points then
+			points, tail = tonumber(p), afterPoints
 		else
 			break
 		end
 	end
 	-- Whatever was left out keeps the value of a bounty I already have up.
-	ns:PostBounty(scope, name, tonumber(points), tail ~= "" and tail or nil, tonumber(gold))
+	ns:PostBounty(scope, name, points, tail ~= "" and tail or nil, gold, silver)
 end
 
 --- /bm rank: my rank; /bm rank set <n> <kills> <title> for officers.
@@ -314,13 +326,17 @@ local function slash(input)
 				if ns.BGTimersUI and ns.BGTimersUI.ApplyAlpha then ns.BGTimersUI:ApplyAlpha() end
 				if ns.CooldownsUI and ns.CooldownsUI.ApplyAlpha then ns.CooldownsUI:ApplyAlpha() end
 			end
+			if key == "friendSync" then
+				ns:CheckGuild()
+				if ns.settings.friendSync and ns.Users then ns.Users:Ping(true) end
+			end
 		elseif range and number then
 			ns.settings[key] = math.min(math.max(math.floor(number), range[1]), range[2])
 			ns:Print(key .. " = " .. tostring(ns.settings[key]))
 		else
 			ns:Print("/bm set <banner|sound|chat|nameplates|guildAlerts|sightSend|sightShow|revenge|dealBanner|bountyAlerts|"
 				.. "targetAlerts|targetSound|targetPet|stealthAlerts|radar|radarAuto|radarSound|bgTargets|bgTargetsAllies|"
-				.. "bgTimers|cdTracker|cdDuels|cdWorld|cdBG|capWarnings|hudFade|debug> on|off")
+				.. "bgTimers|cdTracker|cdDuels|cdWorld|cdBG|capWarnings|hudFade|friendSync|groupBounties|debug> on|off")
 			ns:Print("/bm set revengeCount <2-10> · /bm set revengeWindow <5-120 minutes>")
 		end
 	else
@@ -332,9 +348,9 @@ end
 -- Start-up
 ---------------------------------------------------------------------------
 
-local MODULES = { "Roster", "Comm", "Users", "Detect", "Sightings", "Feuds", "Progress", "Battleground", "BGTimers",
-	"Duels", "Cooldowns", "Ledger", "Debts", "Radar", "Targeting", "Stealth", "MainFrame", "RadarUI",
-	"BGTargets", "BGTimersUI", "CooldownsUI", "Tooltip", "UnitMenu", "Nameplates", "Minimap", "Options" }
+local MODULES = { "Roster", "Friends", "Comm", "Users", "Detect", "Sightings", "Feuds", "Progress", "Battleground",
+	"BGTimers", "Duels", "Cooldowns", "Ledger", "Bounties", "Debts", "Radar", "Targeting", "Stealth", "MainFrame",
+	"RadarUI", "BGTargets", "BGTimersUI", "CooldownsUI", "Tooltip", "UnitMenu", "Nameplates", "Minimap", "Options" }
 
 --- The addon was Blood Feud until 0.4.0. Whatever is still installed under
 --- that name has done its job once its saved data is taken over: switch it

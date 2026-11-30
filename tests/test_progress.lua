@@ -162,8 +162,12 @@ end)
 
 T.test("gold: bounties with gold and debt marks round-trip, bad ones are refused", function()
 	local s = Store.New({}, NOW)
-	local b = roundTrip(s:PostBounty("p", "Grimtusk-Bloodaxe", 15, "for the camping", "Olaf-Stormborn", nil, NOW, 50))
+	local b = roundTrip(s:PostBounty("p", "Grimtusk-Bloodaxe", 15, "for the camping", "Olaf-Stormborn", nil, NOW, 50, 75))
 	T.eq(b.gold, 50)
+	T.eq(b.silver, 75)
+	local sOnly = roundTrip(s:PostBounty("p", "Silverfoe", 10, "", "Olaf-Stormborn", nil, NOW, 0, 150))
+	T.eq(sOnly.gold, 1, "150 silver normalizes to 1g 50s")
+	T.eq(sOnly.silver, 50)
 	T.eq(roundTrip(s:PostBounty("g", "Hostile Takeover", 5, "", "Olaf-Stormborn", nil, NOW)).gold, 0, "gold is optional")
 	T.eq(s:PostBounty("p", "Vexara", 5, "", "Olaf-Stormborn", nil, NOW, 5e9).gold, Codec.MAX_GOLD, "and capped")
 

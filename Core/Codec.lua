@@ -13,7 +13,7 @@
 --   m  author ~ ts ~ kills ~ deaths ~ best ~ points ~ achievements ~ bgKills ~ bgDeaths ~ duelWins ~ duelLosses
 --                                                 a guildmate's own totals
 --   t  n ~ ts ~ mby ~ kills ~ title               rank tier n (officers)
---   b  name ~ author ~ ts ~ mby ~ at ~ scope ~ points ~ gold ~ reward
+--   b  name ~ author ~ ts ~ mby ~ at ~ scope ~ points ~ gold ~ reward ~ silver
 --                                                 bounty on a player or guild
 --   B  name ~ author ~ ts ~ mby ~ scope           bounty, removed
 --   k  scope ~ target ~ poster ~ author ~ ts ~ count
@@ -32,6 +32,7 @@
 --   H <proto> <count:3> <root:6> <flags:1> <64 bucket digests, 3 chars each>
 --   U <proto> <bucket:1> <digest:3> <root:6> record ^ record ...
 --   S <proto> key ~ name ~ map ~ x ~ y ~ time     (sighting, second prefix)
+--   G <proto> record                              (gold bounty share, second prefix)
 --   P 1 version ~ proto ~ ask                     (presence, second prefix)
 local _, ns = ...
 
@@ -43,7 +44,7 @@ local concat = table.concat
 local Codec = {}
 ns.Codec = Codec
 
-Codec.PROTO = 4 -- 2: totals/bounties (0.2.0); 3: gold/debts (0.3.0); 4: BG kills & duels (0.6.0)
+Codec.PROTO = 5 -- 2: totals/bounties (0.2.0); 3: gold/debts (0.3.0); 4: BG/duels (0.6.0); 5: silver bounties (0.6.1)
 Codec.BUCKETS = 64
 Codec.DIGEST_MOD = 262144 -- 18 bits = 3 base-64 digits
 Codec.MAX_FRAME = 255
@@ -56,6 +57,7 @@ Codec.MAX_TITLE = 32
 Codec.MAX_REWARD = 40
 Codec.MAX_POINTS = 100 -- per bounty claim
 Codec.MAX_GOLD = 999999 -- whole gold pieces promised to the first kill
+Codec.MAX_SILVER = 99 -- silver pieces (0..99) promised to the first kill
 Codec.MAX_VERSION = 24
 Codec.MAX_TIERS = 12
 Codec.MAX_ACHIEVEMENTS = 48 -- bits in one 8-digit number
@@ -219,7 +221,7 @@ function Codec.EncodeRecord(rec)
 			return concat({ "B" .. esc(rec.name), esc(rec.author), Enc(rec.ts), mby, rec.scope }, "~")
 		end
 		return concat({ "b" .. esc(rec.name), esc(rec.author), Enc(rec.ts), mby, Enc(rec.at), rec.scope,
-			Enc(rec.points), Enc(rec.gold or 0), esc(rec.reward or "") }, "~")
+			Enc(rec.points), Enc(rec.gold or 0), esc(rec.reward or ""), Enc(rec.silver or 0) }, "~")
 	end
 	if rec.del then
 		return concat({ (k == "r" and "R" or "G") .. esc(rec.name), esc(rec.author), Enc(rec.ts), mby }, "~")
@@ -348,15 +350,16 @@ function Codec.DecodeRecord(text)
 
 	if kind == "b" or kind == "B" then
 		local del = kind == "B"
-		if n ~= (del and 5 or 9) then return nil end
+		if n ~= (del and 5 or 10) then return nil end
 		local rec = { k = "b", name = parts[1], author = parts[2], ts = Dec(parts[3]) }
 		if del then
 			rec.del, rec.scope = true, parts[5]
 		else
-			rec.at, rec.scope, rec.points, rec.gold, rec.reward = Dec(parts[5]), parts[6], Dec(parts[7]), Dec(parts[8]),
-				parts[9]
+			rec.at, rec.scope, rec.points, rec.gold, rec.reward, rec.silver = Dec(parts[5]), parts[6], Dec(parts[7]),
+				Dec(parts[8]), parts[9], Dec(parts[10])
 			if not rec.at or not rec.points or rec.points < 1 or rec.points > Codec.MAX_POINTS then return nil end
 			if not rec.gold or rec.gold > Codec.MAX_GOLD then return nil end
+			if not rec.silver or rec.silver > Codec.MAX_SILVER then return nil end
 			if not Util.IsClean(rec.reward, Codec.MAX_REWARD) then return nil end
 		end
 		if rec.scope ~= "p" and rec.scope ~= "g" then return nil end
@@ -538,6 +541,29 @@ function Codec.DecodeSighting(text)
 	if s.name and not Util.IsClean(s.name, Codec.MAX_NAME) then return nil end
 	if (s.x and s.x > 1000) or (s.y and s.y > 1000) then return nil end
 	return s
+end
+
+--- Gold bounty share (on second prefix): carries a single gold bounty ("b"),
+--- claim ("k") or debt mark ("d") record to open-world party/raid members or
+--- directly between a non-guild winner and poster.
+function Codec.EncodeGoldShare(rec)
+	if not rec or not rec.wire then return nil end
+	if rec.k ~= "b" and rec.k ~= "k" and rec.k ~= "d" then return nil end
+	if rec.k == "b" and not rec.del and (rec.gold or 0) <= 0 and (rec.silver or 0) <= 0 then return nil end
+	local text = "G" .. PROTO_CHAR .. rec.wire
+	if #text > Codec.MAX_FRAME then return nil end
+	return text
+end
+
+function Codec.DecodeGoldShare(text)
+	if type(text) ~= "string" or sub(text, 1, 1) ~= "G" or #text < 4 or #text > Codec.MAX_FRAME then return nil end
+	local proto = Dec(sub(text, 2, 2))
+	if proto ~= Codec.PROTO then return nil end
+	local rec = Codec.DecodeRecord(sub(text, 3))
+	if not rec then return nil end
+	if rec.k ~= "b" and rec.k ~= "k" and rec.k ~= "d" then return nil end
+	if rec.k == "b" and not rec.del and (rec.gold or 0) <= 0 and (rec.silver or 0) <= 0 then return nil end
+	return rec
 end
 
 --- Presence: "I run Business Meeting, this version", with an optional "and who

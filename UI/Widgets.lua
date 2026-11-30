@@ -310,12 +310,19 @@ function W.Tile(parent, width, height)
 		self.kills, self.deaths, self.gold, self.points = kills, deaths, nil, nil
 	end
 
-	function t:Contract(label, points, gold, pointsText, moreText)
+	function t:Contract(label, points, gold, pointsText, moreText, silver)
 		W.Skin(self, { 0.09, 0.075, 0.04 }, { 0.54, 0.435, 0.20 })
 		self.label:SetText(W.Caps(label))
 		self.label:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-		if (gold or 0) > 0 then
+		gold, silver = gold or 0, silver or 0
+		if gold > 0 and silver > 0 then
+			self.value:SetText("|c" .. COIN_HEX .. gold .. "|r " .. W.Inline("coin", 12) .. " |cffd0d4dc" .. silver .. "s|r")
+			self.sub:SetText(moreText or "")
+		elseif gold > 0 then
 			self.value:SetText("|c" .. COIN_HEX .. gold .. "|r " .. W.Inline("coin", 13))
+			self.sub:SetText(moreText or "")
+		elseif silver > 0 then
+			self.value:SetText("|cffd0d4dc" .. silver .. "s|r")
 			self.sub:SetText(moreText or "")
 		else
 			self.value:SetText("|c" .. COIN_HEX .. (pointsText or tostring(points)) .. "|r")
@@ -323,7 +330,7 @@ function W.Tile(parent, width, height)
 		end
 		self.lost:Hide()
 		self.won:Hide()
-		self.kills, self.deaths, self.gold, self.points = nil, nil, gold or 0, points
+		self.kills, self.deaths, self.gold, self.silver, self.points = nil, nil, gold, silver, points
 	end
 	return t
 end

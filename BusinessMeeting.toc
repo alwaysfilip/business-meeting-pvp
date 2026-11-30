@@ -29,6 +29,7 @@ Core\Permissions.lua
 Core\Sync.lua
 Core\Names.lua
 Core\Roster.lua
+Core\Friends.lua
 Core\Format.lua
 Core\Comm.lua
 Core\Alerts.lua

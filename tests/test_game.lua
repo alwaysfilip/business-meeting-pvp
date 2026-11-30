@@ -41,7 +41,7 @@ T.test("game: a full session runs without Lua errors", function()
 	T.ok(not ns.Roster.AmOfficer())
 	T.ok(SlashCmdList.BUSINESSMEETING, "slash command registered")
 	T.ok(world.iconRegistered, "minimap button registered")
-	T.eq(world.checkboxes, 27, "options page built")
+	T.eq(world.checkboxes, 29, "options page built")
 	T.eq(world.sliders, 2, "revenge sliders built")
 
 	-- Names in their three shapes
@@ -292,12 +292,15 @@ T.test("game: a full session runs without Lua errors", function()
 	T.ok(not store:IsListed("vexara-nightfall"))
 	noErrors(world)
 
-	-- Leaving the guild ends the session; the data stays for next time
+	-- Leaving the guild keeps the guild list saved and falls back to Friends mode when friendSync is on
 	world.inGuild = false
 	world:Fire("PLAYER_GUILD_UPDATE")
 	world:Advance(2)
+	T.ok(ns.session and ns.session.personal, "switches to personal/friends session when guildless")
+	T.ok(BusinessMeetingDB.guilds["Northwind Trading"], "guild list kept in saved variables")
+	-- Turning friendSync off while guildless ends the session
+	SlashCmdList.BUSINESSMEETING("set friendSync off")
 	T.eq(ns.session, nil)
-	T.ok(BusinessMeetingDB.guilds["Northwind Trading"], "list kept in saved variables")
 	SlashCmdList.BUSINESSMEETING("add someone")
 	T.ok(chatHas(world, "need to be in a guild"))
 	main:Refresh()
@@ -2449,6 +2452,208 @@ T.test("game: edge cases (widget faction split, Darkspear POI/chat, Trinket alia
 	ns.Cooldowns.timers["grimtusk-bloodaxe"][1].endsAt = world.now - 0.1
 	world:Advance(0.3)
 	T.ok((BusinessMeetingCooldownsFrame.slots[1].flashUntil or 0) > world.now, "gold ready-flash triggered on expiry")
+
+	noErrors(world)
+	BusinessMeetingDB = keep
+end)
+
+T.test("game: automatic guild + friends list sync (character & BNet) and group gold bounties", function()
+	local keep = BusinessMeetingDB
+	BusinessMeetingDB = nil
+	local world = Stub.Install()
+	world.roster = { { "Olaf-Stormborn", 3, true }, { "Kari-Frost", 5, true } }
+	-- Character friends: Tor (online, outside guild), Kari (also in guild -> must NOT double-send), Bram (offline)
+	world.friends = {
+		{ name = "Tor-Ironhand", connected = true },
+		{ name = "Kari-Frost", connected = true },
+		{ name = "Bram-Silent", connected = false },
+	}
+	-- Battle.net friends:
+	--   1: Freya-Dawn (online, Alliance, Forever wowProjectID=18 -> ACCEPTED)
+	--   2: HordePal (online, Horde, Forever -> IGNORED, same faction only)
+	--   3: RetailPal (online, Alliance, Retail wowProjectID=1 -> IGNORED)
+	world.bnetFriends = {
+		{ { isOnline = true, clientProgram = "WoW", wowProjectID = 18, factionName = "Alliance",
+			characterName = "Freya-Dawn", gameAccountID = 501 } },
+		{ { isOnline = true, clientProgram = "WoW", wowProjectID = 18, factionName = "Horde",
+			characterName = "HordePal-Red", gameAccountID = 502 } },
+		{ { isOnline = true, clientProgram = "WoW", wowProjectID = 1, factionName = "Alliance",
+			characterName = "RetailPal-Storm", gameAccountID = 503 } },
+	}
+	local ns = world:LoadAddon(T.root)
+	world:Fire("ADDON_LOADED", "BusinessMeeting")
+	world:Fire("PLAYER_LOGIN")
+	world:Advance(2)
+	noErrors(world)
+
+	-- Only same-faction Forever friends tracked (Tor, Kari, Bram + Freya; NOT HordePal or RetailPal)
+	T.ok(ns.Friends.IsFriend("tor-ironhand"), "char friend tracked")
+	T.ok(ns.Friends.IsFriend("freya-dawn"), "same-faction Forever BNet friend tracked")
+	T.ok(not ns.Friends.IsFriend("hordepal-red"), "opposing-faction BNet friend excluded")
+	T.ok(not ns.Friends.IsFriend("retailpal-storm"), "non-Forever BNet friend excluded")
+
+	-- Discovery ping sends to GUILD + Tor (WHISPER) + Freya (BNSendGameData), NEVER double-sends to guildmate Kari
+	world.sent, world.bnSent = {}, {}
+	ns.Users:Ping(true)
+	local guildPing, torPing, kariWhisper, freyaBN = 0, 0, 0, 0
+	for _, s in ipairs(world.sent) do
+		if s.channel == "GUILD" and s.prefix == ns.PREFIX_SIGHT then guildPing = guildPing + 1 end
+		if s.channel == "WHISPER" and s.target == "Tor-Ironhand" then torPing = torPing + 1 end
+		if s.channel == "WHISPER" and s.target == "Kari-Frost" then kariWhisper = kariWhisper + 1 end
+	end
+	for _, b in ipairs(world.bnSent) do
+		if b.id == 501 and b.prefix == ns.PREFIX_SIGHT then freyaBN = freyaBN + 1 end
+	end
+	T.eq(guildPing, 1, "sent presence to GUILD")
+	T.eq(torPing, 1, "sent presence to online non-guild char friend via WHISPER")
+	T.eq(kariWhisper, 0, "guildmate on friends list not double-sent via WHISPER")
+	T.eq(freyaBN, 1, "sent presence to online Forever BNet friend via BNSendGameData")
+
+	-- Random stranger whispering a Hit List update is rejected
+	local forged = ns.Codec.Seal({ k = "r", name = "Innocent-One", author = "Stranger-Bad", mby = "Stranger-Bad",
+		ts = world.epoch, at = world.epoch, reason = "troll" })
+	local fFrame = ns.Codec.EncodeUpdate(ns.Codec.Bucket(forged.id), 1, 1, { forged.wire })
+	world:ReceiveOn(ns.PREFIX, fFrame, "WHISPER", "Stranger-Bad")
+	world:Advance(1)
+	T.ok(not ns.session.store:IsListed("innocent-one"), "stranger whisper rejected")
+
+	-- BNet friend Freya replies with presence + sends a Hit List entry and her own member rank over BN_CHAT_MSG_ADDON
+	world:ReceiveBN(ns.PREFIX_SIGHT, ns.Codec.EncodePresence("v0.6.1", ns.Codec.PROTO, false), 501)
+	local freyaHit = ns.Codec.Seal({ k = "r", name = "Grimtusk-Bloodaxe", author = "Freya-Dawn", mby = "Freya-Dawn",
+		ts = world.epoch, at = world.epoch, reason = "Camped me in Hillsbrad" })
+	local freyaMem = ns.Codec.Seal({ k = "m", author = "Freya-Dawn", ts = world.epoch,
+		kills = 15, deaths = 3, best = 4, points = 20, ach = 1, bgKills = 10, bgDeaths = 2, duelWins = 3, duelLosses = 1 })
+	world:ReceiveBN(ns.PREFIX, (ns.Codec.EncodeUpdate(ns.Codec.Bucket(freyaHit.id), 1, 1, { freyaHit.wire })), 501)
+	world:ReceiveBN(ns.PREFIX, (ns.Codec.EncodeUpdate(ns.Codec.Bucket(freyaMem.id), 1, 1, { freyaMem.wire })), 501)
+	world:Advance(1)
+	T.ok(ns.session.store:IsListed("grimtusk-bloodaxe"), "BNet friend hit list entry merged automatically")
+	T.ok(ns.Friends:IsKnownUser("freya-dawn"), "Freya marked as active Business Meeting peer")
+	-- Comms tab marks Freya as a friend; unit tooltip shows her rank even though she's not in our guild
+	local users = ns.Users:List()
+	local freyaUser
+	for _, u in ipairs(users) do if u.key == "freya-dawn" then freyaUser = u end end
+	T.ok(freyaUser and freyaUser.source == "friend" and freyaUser.online, "Freya appears online as friend in Comms")
+	world.units.mouseover = { name = "Freya", surname = "Dawn", guid = "Player-1-00008888", isPlayer = true,
+		faction = "Alliance", class = 2, race = 1, level = 60, guildmate = false }
+	world.tooltipUnit = "mouseover"
+	GameTooltip:SetOwner()
+	world.tooltipHook(GameTooltip)
+	local tipJoined = table.concat(GameTooltip.lines, "\n")
+	T.ok(tipJoined:find("Operator", 1, true), "non-guild friend tooltip shows their Business Meeting rank")
+
+	-- Adding an enemy locally automatically pushes to GUILD AND active BNet friend Freya (NOT inactive Tor!)
+	world.sent, world.bnSent = {}, {}
+	SlashCmdList.BUSINESSMEETING("add Vexara-Nightfall ganking")
+	world:Advance(1.5)
+	local sentToFreya, sentToTor = false, false
+	for _, b in ipairs(world.bnSent) do if b.id == 501 and b.prefix == ns.PREFIX then sentToFreya = true end end
+	for _, s in ipairs(world.sent) do
+		if s.channel == "WHISPER" and s.target == "Tor-Ironhand" and s.prefix == ns.PREFIX then sentToTor = true end
+	end
+	T.ok(sentToFreya, "active friend receives live state updates automatically")
+	T.ok(not sentToTor, "friend who never replied to presence is NOT spammed with state updates")
+
+	-- Open-world Party/Raid gold bounty sharing + nameplate gold coin marker!
+	world.inGroup = true
+	world.sent = {}
+	SlashCmdList.BUSINESSMEETING("bounty Grimtusk-Bloodaxe 15 50g STV")
+	local groupShared = false
+	for _, s in ipairs(world.sent) do
+		if s.channel == "PARTY" and s.prefix == ns.PREFIX_SIGHT and s.text:sub(1, 1) == "G" then
+			groupShared = true
+		end
+	end
+	T.ok(groupShared, "posting a gold bounty broadcasts it to open-world PARTY")
+
+	-- Receive a gold bounty from an open-world raid mate (neither guildmate nor friend!)
+	local pugBounty = ns.Codec.Seal({ k = "b", scope = "p", name = "Shadowfang-Ripper", author = "PugLeader-Hero",
+		mby = "PugLeader-Hero", ts = world.epoch, at = world.epoch, points = 25, gold = 100, reward = "Kill on sight" })
+	world:ReceiveOn(ns.PREFIX_SIGHT, ns.Codec.EncodeGoldShare(pugBounty), "RAID", "PugLeader-Hero")
+	world:Advance(1)
+	local pugEnemy = { name = "Shadowfang", surname = "Ripper", guid = "Player-1-0000CCCC", isPlayer = true,
+		enemy = true, faction = "Horde", class = 4, race = 2, level = 60 }
+	-- Seeing that gold bounty target on a nameplate attaches a gold coin icon above their nameplate
+	world.units.nameplate5 = pugEnemy
+	world:Fire("NAME_PLATE_UNIT_ADDED", "nameplate5")
+	local inspected = T.ok(ns.Detect.Inspect("nameplate5"))
+	local pts, nB, _, goldAmt = ns.Bounties:Worth(inspected)
+	T.eq(nB, 1, "open-world RAID gold bounty visible to everyone")
+	T.eq(pts, 25)
+	T.eq(goldAmt, 100)
+	T.ok(ns.Nameplates.coins.nameplate5 and ns.Nameplates.coins.nameplate5:IsShown(), "gold coin shown on nameplate")
+
+	-- Killing the pug gold bounty target claims it and whispers the claim directly back to the non-guild poster
+	world.sent = {}
+	world:Fire("PARTY_KILL", "Player-1-00000001", "Player-1-0000CCCC")
+	local whisperedClaim = false
+	for _, s in ipairs(world.sent) do
+		if s.channel == "WHISPER" and s.target == "PugLeader-Hero" and s.prefix == ns.PREFIX_SIGHT
+			and s.text:sub(1, 1) == "G" then
+			whisperedClaim = true
+		end
+	end
+	T.ok(whisperedClaim, "non-guild gold bounty claim whispered back to poster")
+
+	-- Guildless player still works fully on Friends session with zero false instance-lock warning
+	world.inGuild = false
+	world:Fire("PLAYER_GUILD_UPDATE")
+	world:Advance(2)
+	T.ok(ns.session and ns.session.personal, "guildless player gets automatic Friends session")
+	SlashCmdList.BUSINESSMEETING("add SoloEnemy-Horde solo test")
+	T.ok(ns.session.store:IsListed("soloenemy-horde"), "guildless player can use hit list")
+	ns.MainFrame:Show("r")
+	world:Advance(1)
+	T.ok(not ns.MainFrame.frame.syncStatus:GetText():find("paused in instances", 1, true),
+		"guildless open-world session does not falsely report instance lockdown")
+
+	-- Silver bounties: slash parsing ("50s", "2g 50s", "1.5g"), dialog silver input, and silver mail payment!
+	SlashCmdList.BUSINESSMEETING("bounty SilverTarget-Horde 10 50s lowbie ganker")
+	local onSilver = T.ok(ns.session.store:Get(ns.Codec.BountyId("p", "silvertarget-horde", "olaf-stormborn")))
+	T.eq(onSilver.gold, 0)
+	T.eq(onSilver.silver, 50, "50s parsed cleanly")
+	T.eq(onSilver.reward, "lowbie ganker")
+
+	SlashCmdList.BUSINESSMEETING("bounty ComboTarget-Horde 15 2g 50s STV")
+	local onCombo = T.ok(ns.session.store:Get(ns.Codec.BountyId("p", "combotarget-horde", "olaf-stormborn")))
+	T.eq(onCombo.gold, 2)
+	T.eq(onCombo.silver, 50, "2g 50s parsed cleanly")
+
+	SlashCmdList.BUSINESSMEETING("bounty DecTarget-Horde 1.5g")
+	local onDec = T.ok(ns.session.store:Get(ns.Codec.BountyId("p", "dectarget-horde", "olaf-stormborn")))
+	T.eq(onDec.gold, 1)
+	T.eq(onDec.silver, 50, "1.5g parsed as 1g 50s")
+
+	-- Dialog silver field round-trips cleanly
+	ns.BountyDialog:Open({ scope = "p", name = "DialogSilver-Horde" })
+	ns.BountyDialog.frame.points:SetText("12")
+	ns.BountyDialog.frame.gold:SetText("0")
+	ns.BountyDialog.frame.silver:SetText("75")
+	ns.BountyDialog:Submit()
+	local onDlg = T.ok(ns.session.store:Get(ns.Codec.BountyId("p", "dialogsilver-horde", "olaf-stormborn")))
+	T.eq(onDlg.gold, 0)
+	T.eq(onDlg.silver, 75, "dialog silver saved")
+	ns.BountyDialog:Open({ scope = "p", name = "DialogSilver-Horde" })
+	T.eq(ns.BountyDialog.frame.silver:GetText(), "75", "dialog reopens with silver")
+	ns.BountyDialog.frame:Hide()
+
+	-- Winning a 50s bounty and paying 5000 copper (50s) by mail settles the debt!
+	local silverClaim = ns.Codec.Seal({ k = "k", scope = "p", key = "silvertarget-horde", poster = "Olaf-Stormborn",
+		author = "Freya-Dawn", ts = GetServerTime() + 1, count = 1 })
+	world:ReceiveBN(ns.PREFIX, (ns.Codec.EncodeUpdate(ns.Codec.Bucket(silverClaim.id), 1, 1, { silverClaim.wire })), 501)
+	world:Advance(1)
+	local sDebt = T.ok(ns.session.store:Debt(ns.session.store:Get(onSilver.id), GetServerTime()))
+	T.eq(sDebt.state, "owed")
+	T.eq(sDebt.copper, 5000, "50 silver = 5000 copper")
+	_G.SetSendMailMoney(2500) -- 25s: too little
+	_G.SendMail("Freya Dawn", "short", "")
+	world:Fire("MAIL_SEND_SUCCESS")
+	T.eq(ns.session.store:Debt(ns.session.store:Get(onSilver.id), GetServerTime()).state, "owed", "25s is not enough")
+	local chatFrom = #world.chat + 1
+	_G.SetSendMailMoney(5000) -- 50s: exact!
+	_G.SendMail("Freya Dawn", "bounty", "")
+	world:Fire("MAIL_SEND_SUCCESS")
+	T.eq(ns.session.store:Debt(ns.session.store:Get(onSilver.id), GetServerTime()).state, "sent", "50s mail noted as sent")
+	T.ok(chatHas(world, "Payment noted: 50 silver to Freya Dawn", chatFrom), "chat formats silver cleanly")
 
 	noErrors(world)
 	BusinessMeetingDB = keep

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BG Timers &amp; Score Projection</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="slide" style="--glow-x:62%;--glow-y:50%">
+	<div class="copy" style="top:206px;width:580px">
+		<div class="kicker">Battlegrounds</div>
+		<h1 class="headline" style="font-size:70px">Know when. <em style="white-space:nowrap">Know the score.</em></h1>
+		<p class="lede">A countdown bar for everything on a clock in a battleground.</p>
+		<ul class="points">
+			<li><div class="mark" data-i="clock"></div><div><b>Starting gates</b><span>From the two-minute call to the start.</span></div></li>
+			<li><div class="mark" data-i="guild"></div><div><b>Base captures</b><span>Arathi Basin, Alterac Valley, Darkspear Islands.</span></div></li>
+			<li><div class="mark" data-i="flag"></div><div><b>Flags</b><span>Dropped and respawning, in Warsong Gulch and Darkspear Islands.</span></div></li>
+			<li><div class="mark" data-i="skull"></div><div><b>Resurrection wave</b><span>The Spirit Healer's 30-second cycle.</span></div></li>
+		</ul>
+		<div class="cmds">
+			<div class="cmd">/bm bgtimers</div>
+			<div class="cmd">/bm bgtimers test <span>preview</span></div>
+		</div>
+	</div>
+</div>
+<script>
+BM.add(BM.chrome({ reticle: [560, 40] }));
+document.querySelectorAll(".mark[data-i]").forEach((m) => { m.innerHTML = BM.ico(m.dataset.i, 19); });
+
+const plate = (x, y, text, small) => BM.add(`<div class="plate" style="left:${x}px;top:${y}px">${text}${small ? ` <small>${small}</small>` : ""}</div>`);
+
+// Arathi Basin: behind on bases, two captures on the way.
+plate(672, 168, "Arathi Basin");
+BM.add(BM.ui("ab", 672, 200, 3, BM.bgTimers({
+	bars: [
+		{ k: "rez", label: "Resurrection wave", side: "rez", time: "12.4s", frac: 12.4 / 30 },
+		{ label: "Gold Mine", side: "alliance", time: "18.3s", frac: 18.3 / 60 },
+		{ k: "base", label: "Blacksmith", side: "alliance", time: "42.6s", frac: 42.6 / 60 },
+	],
+	proj: '<span style="color:#ff7070">HORDE</span> wins in 6:05 · 1–2 · need 3 bases',
+})));
+
+// Warsong Gulch: a flag on the ground.
+plate(672, 664, "Warsong Gulch");
+BM.add(BM.ui("wsg", 672, 696, 2.2, BM.bgTimers({
+	bars: [
+		{ label: "Horde flag dropped", side: "horde", time: "6.8s", frac: 6.8 / 10 },
+		{ label: "Resurrection wave", side: "rez", time: "23.5s", frac: 23.5 / 30 },
+	],
+})));
+
+// Alterac Valley: four-minute captures, shown as minutes.
+plate(1274, 664, "Alterac Valley");
+BM.add(BM.ui("av", 1274, 696, 2.2, BM.bgTimers({
+	bars: [
+		{ label: "Resurrection wave", side: "rez", time: "9.1s", frac: 9.1 / 30 },
+		{ label: "Stonehearth Graveyard", side: "horde", time: "1:05", frac: 65 / 240 },
+		{ label: "Iceblood Tower", side: "alliance", time: "2:47", frac: 167 / 240 },
+	],
+})));
+
+const note = (k, title, text) => BM.callout(`#ab [data-k="${k}"]`, { side: "right", gap: 56, width: 300, title, text });
+note("base", "Whose capture", "Bars take that side's colour.");
+note("proj", "Score projection", "Who wins at this pace, bases held, and how many you need to turn it. Arathi Basin and Darkspear Islands.");
+</script>
+</body>
+</html>

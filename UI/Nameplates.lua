@@ -6,10 +6,12 @@ local _, ns = ...
 local W = ns.W
 
 -- marks: the skulls, by nameplate unit. aims: the "targeting you" crosses.
-local Nameplates = { marks = {}, aims = {}, pool = {} }
+-- coins: gold bounty markers for enemies with open gold contracts.
+local Nameplates = { marks = {}, aims = {}, coins = {}, pool = {} }
 ns.Nameplates = Nameplates
 
 local AIM = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_7" -- the red cross
+local COIN = W.MEDIA .. "coin"
 
 local function acquire()
 	local f = table.remove(Nameplates.pool)
@@ -59,9 +61,17 @@ local function skull(unit, r, g, b)
 	mark(Nameplates.marks, unit, W.SKULL, 26, 0, r, g, b)
 end
 
+local function bountyCoin(unit)
+	local dx = Nameplates.marks[unit] and -26 or 0
+	mark(Nameplates.coins, unit, COIN, 22, dx, 1, 1, 1)
+end
+
 function Nameplates:Clear()
 	for unit in pairs(self.marks) do
 		release(self.marks, unit)
+	end
+	for unit in pairs(self.coins) do
+		release(self.coins, unit)
 	end
 end
 
@@ -86,11 +96,13 @@ end
 function Nameplates:Init()
 	ns:Listen("LISTED_UNIT", function(unit) skull(unit, 1, 1, 1) end)
 	ns:Listen("LISTED_GUILD_UNIT", function(unit) skull(unit, 1, 0.70, 0.28) end)
+	ns:Listen("BOUNTY_UNIT", function(unit) bountyCoin(unit) end)
 	ns:Listen("TARGETING_CHANGED", function() Nameplates:Aims() end)
 	ns:On("NAME_PLATE_UNIT_REMOVED", function(unit)
 		if type(unit) == "string" then
 			release(Nameplates.marks, unit)
 			release(Nameplates.aims, unit)
+			release(Nameplates.coins, unit)
 		end
 	end)
 

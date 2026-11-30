@@ -36,6 +36,8 @@ local DEFAULTS = {
 	cdBG = false, -- ...also track target cooldowns inside battlegrounds
 	capWarnings = true, -- warn in chat when Honor or BG Marks approach their cap
 	hudFade = false, -- fade HUD windows while idle, restore on hover
+	friendSync = true, -- sync automatically with online same-faction friends (character & Battle.net)
+	groupBounties = true, -- share open gold contracts with open-world party/raid members
 	bountyAlerts = true, -- alert when someone with a bounty shows up
 	dealBanner = true, -- a banner for my own killing blows on enemy players
 	targetAlerts = true, -- alert when an enemy player targets me
@@ -67,6 +69,7 @@ function ns:InitDB()
 	db.schema = db.schema or 1
 	db.settings = type(db.settings) == "table" and db.settings or {}
 	db.guilds = type(db.guilds) == "table" and db.guilds or {}
+	db.friends = type(db.friends) == "table" and db.friends or {}
 	db.minimap = type(db.minimap) == "table" and db.minimap or {}
 	for key, value in pairs(DEFAULTS) do
 		if db.settings[key] == nil then db.settings[key] = value end

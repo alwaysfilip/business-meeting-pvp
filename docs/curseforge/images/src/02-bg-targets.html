@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BG Targets &amp; Flag Carrier HUD</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="slide" style="--glow-x:56%;--glow-y:52%">
+	<div class="copy" style="top:190px;width:590px">
+		<div class="kicker">Battlegrounds</div>
+		<h1 class="headline">Every enemy, <em>one click</em> away</h1>
+		<p class="lede">A click-to-target list of the other team, with the flag carriers pinned on top. It shows up by itself inside a battleground and keeps working in combat.</p>
+		<ul class="points">
+			<li><div class="mark" id="m1"></div><div><b>Your own team too</b><span>An option lists your allies below the enemies.</span></div></li>
+			<li><div class="mark" id="m2"></div><div><b>Out of the way</b><span>An option dims the panel until your mouse is over it.</span></div></li>
+		</ul>
+		<div class="cmds">
+			<div class="cmd">/bm bgtargets</div>
+			<div class="cmd">/bm bgtargets test <span>preview</span></div>
+		</div>
+	</div>
+</div>
+<script>
+BM.add(BM.chrome({ reticle: [590, 50] }));
+document.getElementById("m1").innerHTML = BM.ico("guild", 19);
+document.getElementById("m2").innerHTML = BM.ico("stealth", 19);
+
+// Warsong Gulch, ten a side. The first names are the ones in the addon's own preview (/bm bgtargets test).
+BM.add(BM.ui("targets", 766, 146, 2.7, BM.bgTargets({
+	efc: { k: "efc", name: "Zulrakka Venomtongue", class: 7, hp: 0.58 },
+	afc: { k: "afc", name: "Olaf Stormborn", class: 1, hp: 0.86 },
+	rows: [
+		{ k: "kos", name: "Grimtusk Bloodaxe", class: 4, tag: "skull" },
+		{ name: "Vexara Nightfall", class: 8 },
+		{ name: "Zulrakka Venomtongue", class: 7, hp: 0.58, fc: true },
+		{ k: "coin", name: "Morgash Gorefist", class: 1, tag: "coin" },
+		{ name: "Tavok Stonehoof", class: 11 },
+		{ k: "guild", name: "Vashka Grimveil", class: 9, tag: "guild" },
+		{ name: "Drakka Farshot", class: 3 },
+		{ k: "hp", name: "Urgoth Skullsplitter", class: 1, hp: 0.34 },
+		{ name: "Nazuri Bonecaller", class: 7 },
+		{ k: "click", name: "Zinjo Frostmaw", class: 8 },
+	],
+})));
+
+const note = (k, title, text) => BM.callout(`#targets [data-k="${k}"]`, { side: "right", gap: 70, width: 340, title, text });
+note("efc", "Flag carriers on top", "Enemy and friendly carrier get their own rows in Warsong Gulch and Darkspear Islands.");
+note("kos", "On the hit list", "Your guild's Kill on Sight marks follow them into the match.");
+note("coin", "Contract", "Someone in your guild has a price on this one.");
+note("guild", "Hostile guild", "A member of a guild your officers have listed.");
+note("hp", "Live health", "The bar drains while the game shows you that player.");
+note("click", "Click to target", "Secure buttons: they work in the middle of a fight.");
+</script>
+</body>
+</html>

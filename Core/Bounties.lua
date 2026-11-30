@@ -7,7 +7,7 @@
 -- Debts for how that promise is kept).
 local _, ns = ...
 
-local Util, Codec, Names, Roster = ns.Util, ns.Codec, ns.Names, ns.Roster
+local Util, Codec, Names, Roster, Fmt = ns.Util, ns.Codec, ns.Names, ns.Roster, ns.Fmt
 local L = ns.L
 
 local Bounties = {}
@@ -56,25 +56,25 @@ function Bounties:For(info, listKey)
 end
 
 --- Total points on offer for this player, how many bounties, the bounties,
---- and the gold on offer.
+--- and the combined gold + silver on offer.
 function Bounties:Worth(info, listKey)
 	local list = self:For(info, listKey)
-	local points, gold = 0, 0
+	local points, totalSilver = 0, 0
 	for i = 1, #list do
 		points = points + list[i].rec.points
-		gold = gold + (list[i].rec.gold or 0)
+		totalSilver = totalSilver + (list[i].rec.gold or 0) * 100 + (list[i].rec.silver or 0)
 	end
-	return points, #list, list, gold
+	return points, #list, list, math.floor(totalSilver / 100), totalSilver % 100
 end
 
---- One line for alerts and tooltips: "Bounty: 25 points and 50 gold (Olaf)".
+--- One line for alerts and tooltips: "Open contract: 25 points and 50 gold (Olaf)".
 function Bounties:Line(info, listKey)
-	local points, n, list, gold = self:Worth(info, listKey)
+	local points, n, list, gold, silver = self:Worth(info, listKey)
 	if n == 0 then return nil end
 	local first = list[1].rec
 	local by = Names.Display(first.author) .. (first.reward ~= "" and (": " .. first.reward) or "")
 	if n > 1 then by = by .. L.MORE:format(n - 1) end
-	if gold > 0 then return L.BOUNTY_LINE_GOLD:format(points, gold, by) end
+	if gold > 0 or silver > 0 then return L.BOUNTY_LINE_GOLD:format(points, Fmt.Money(gold, silver), by) end
 	return L.BOUNTY_LINE:format(points, by)
 end
 
@@ -99,8 +99,8 @@ function Bounties:Mine(scope, name)
 end
 
 --- Post (or change) the player's bounty. scope "p" (player) or "g" (guild).
---- Leave points, reward or gold nil to keep what an existing bounty has.
-function ns:PostBounty(scope, name, points, reward, gold)
+--- Leave points, reward, gold or silver nil to keep what an existing bounty has.
+function ns:PostBounty(scope, name, points, reward, gold, silver)
 	local s = session()
 	if not s then return nil end
 	if scope == "p" then
@@ -130,25 +130,34 @@ function ns:PostBounty(scope, name, points, reward, gold)
 	-- Whoever has not paid for the last one does not get to post the next.
 	local disgrace = ns.Debts and ns.Debts:Dishonor(s.meKey)
 	if disgrace then
-		self:Print(L.MSG_BOUNTY_DISHONORED:format(disgrace.gold, Names.Display(disgrace.winner)))
+		self:Print(L.MSG_BOUNTY_DISHONORED:format(Fmt.Money(disgrace.gold, disgrace.silver), Names.Display(disgrace.winner)))
 		return nil
 	end
 	local existing = Bounties:Mine(scope, name)
 	local debt = existing and s.store:Debt(existing, now)
 	if debt and debt.open then
-		self:Print(L.MSG_BOUNTY_WON_PAY:format(Names.Display(debt.winner), debt.gold))
+		self:Print(L.MSG_BOUNTY_WON_PAY:format(Names.Display(debt.winner), Fmt.Money(debt.gold, debt.silver)))
 		return nil
 	end
 	points = tonumber(points) or (existing and existing.points) or 10
 	reward = reward or (existing and existing.reward) or ""
-	gold = tonumber(gold) or (existing and existing.gold) or 0
+	if gold == nil and silver == nil then
+		gold = existing and existing.gold or 0
+		silver = existing and existing.silver or 0
+	else
+		gold = tonumber(gold) or 0
+		silver = tonumber(silver) or 0
+	end
 	if debt then
 		-- Won and paid: posting it again starts a fresh one.
 		s.store:Remove(existing.id, s.me, now)
 	end
-	local rec = s.store:PostBounty(scope, name, points, reward, s.me, nil, now, gold)
+	local rec = s.store:PostBounty(scope, name, points, reward, s.me, nil, now, gold, silver)
 	self:Print(L.MSG_BOUNTY_POSTED:format(subjectOf(rec), rec.points))
-	if rec.gold > 0 then self:Print(L.MSG_BOUNTY_GOLD:format(rec.gold)) end
+	if (rec.gold or 0) > 0 or (rec.silver or 0) > 0 then
+		self:Print(L.MSG_BOUNTY_GOLD:format(Fmt.Money(rec.gold, rec.silver)))
+		Bounties:ShareGold(rec)
+	end
 	if scope == "p" and not name:find("-", 1, true) then
 		self:Print(L.MSG_BOUNTY_FIRST_NAME:format(Names.Display(name)))
 	end
@@ -157,7 +166,7 @@ function ns:PostBounty(scope, name, points, reward, gold)
 end
 
 --- Take a bounty down: its poster, or an officer. A poster cannot take down
---- a bounty that was won until the gold is paid; an officer can, which also
+--- a bounty that was won until the gold/silver is paid; an officer can, which also
 --- cancels the debt.
 function ns:RemoveBounty(id)
 	local s = session()
@@ -171,7 +180,7 @@ function ns:RemoveBounty(id)
 	end
 	local debt = s.store:Debt(rec, GetServerTime())
 	if debt and debt.open and not officer then
-		self:Print(L.MSG_BOUNTY_WON_PAY:format(Names.Display(debt.winner), debt.gold))
+		self:Print(L.MSG_BOUNTY_WON_PAY:format(Names.Display(debt.winner), Fmt.Money(debt.gold, debt.silver)))
 		return false
 	end
 	s.store:Remove(id, s.me, GetServerTime())
@@ -192,9 +201,15 @@ function Bounties:OnKill(info, listKey, st)
 	for i = 1, #list do
 		local rec = list[i].rec
 		if rec.akey ~= s.meKey then -- your own bounty pays nothing
-			if s.store:Claim(rec.id, s.me, now) then
+			local claim = s.store:Claim(rec.id, s.me, now)
+			if claim then
 				st.points = st.points + rec.points
 				st.claims = st.claims + 1
+				if (rec.gold or 0) > 0 or (rec.silver or 0) > 0 then
+					-- Share the claim with open-world party/raid and directly with
+					-- the poster if they are outside our guild.
+					self:ShareGold(claim, rec.author)
+				end
 				if ns.settings.chat then
 					ns:Print(L.MSG_BOUNTY_CLAIMED_YOU:format(subjectOf(rec), rec.points, Names.Display(rec.author),
 						rec.reward ~= "" and (" " .. L.BOUNTY_PROMISED:format(rec.reward)) or ""))
@@ -202,6 +217,82 @@ function Bounties:OnKill(info, listKey, st)
 			end
 		end
 	end
+end
+
+---------------------------------------------------------------------------
+-- Sharing gold bounties with open-world party/raid (and direct claims/debts)
+---------------------------------------------------------------------------
+
+--- Broadcast a gold bounty ("b"), claim ("k") or debt mark ("d") to open-world
+--- party/raid, and optionally directly whisper `directTarget` when outside guild.
+function Bounties:ShareGold(rec, directTarget)
+	local wire = Codec.EncodeGoldShare(rec)
+	if not wire then return end
+	if ns.settings and ns.settings.groupBounties and ns.Comm and ns.Comm.SendGroup then
+		ns.Comm.SendGroup("sight", wire)
+	end
+	if directTarget and ns.Comm and ns.Comm.SendWhisper then
+		local tkey = Names.Key(directTarget)
+		local s = ns.session
+		if s and tkey ~= s.meKey and not (not s.personal and Roster.IsMember(tkey)) then
+			ns.Comm.SendWhisper("sight", directTarget, wire)
+		end
+	end
+end
+
+--- Broadcast all open gold bounties we hold to the current open-world party/raid
+--- (rate-limited so roster churn never floods).
+function Bounties:ShareOpenWithGroup()
+	local s = ns.session
+	if not (s and ns.settings and ns.settings.groupBounties) then return end
+	local now = GetTime()
+	if self.lastGroupShare and now - self.lastGroupShare < 30 then return end
+	local list = s.store:Bounties(nil, nil, GetServerTime())
+	local sent = 0
+	for i = 1, #list do
+		local v = list[i]
+		if ((v.rec.gold or 0) > 0 or (v.rec.silver or 0) > 0) and not v.winner then
+			local wire = Codec.EncodeGoldShare(v.rec)
+			if wire and ns.Comm.SendGroup("sight", wire) then
+				sent = sent + 1
+				if sent >= 8 then break end
+			end
+		end
+	end
+	if sent > 0 then self.lastGroupShare = now end
+end
+
+--- Receive a single gold bounty ("b"), claim ("k") or debt mark ("d") frame
+--- from open-world party/raid or a direct whisper.
+function Bounties:OnGoldShare(sender, text, source)
+	local s = ns.session
+	if not s then return end
+	local rec = Codec.DecodeGoldShare(text)
+	if not rec then return end
+	local senderKey = Names.Key(sender)
+	if senderKey == s.meKey then return end
+	local direct = Util.Fold(rec.mby) == senderKey
+	if direct and not ns.Permissions.CanWrite(rec, senderKey, { IsOfficer = Roster.IsOfficer }) then
+		return
+	end
+	-- Untrusted whisper from a non-friend/non-group player may only carry a claim
+	-- or debt mark on a gold bounty we already hold.
+	if source == "whisper" and rec.k == "b" then return end
+	if (rec.k == "k" or rec.k == "d") and not s.store:Get(rec.bid) then return end
+	local res = s.store:Merge(rec, GetServerTime(), sender)
+	if (res == "new" or res == "replaced") and direct then
+		if rec.k == "d" then
+			if ns.Debts then ns.Debts.Announce(rec, sender) end
+		else
+			Bounties.Announce(rec, sender)
+		end
+	end
+end
+
+function Bounties:Init()
+	ns:On("GROUP_ROSTER_UPDATE", function()
+		C_Timer.After(2, function() ns.Safe(Bounties.ShareOpenWithGroup, Bounties) end)
+	end)
 end
 
 ---------------------------------------------------------------------------
@@ -218,18 +309,19 @@ function Bounties.Announce(rec, sender)
 		if rec.del then
 			ns:Print(L.MSG_BOUNTY_DOWN:format(Names.Display(sender), subjectOf(rec)))
 		else
-			local extra = (rec.gold or 0) > 0 and L.BOUNTY_UP_GOLD:format(rec.gold) or ""
+			local hasCoin = (rec.gold or 0) > 0 or (rec.silver or 0) > 0
+			local extra = hasCoin and L.BOUNTY_UP_GOLD:format(Fmt.Money(rec.gold, rec.silver)) or ""
 			ns:Print(L.MSG_BOUNTY_UP:format(Names.Display(sender), subjectOf(rec), rec.points,
 				extra .. (rec.reward ~= "" and (", " .. rec.reward) or "")))
 		end
 	elseif rec.k == "k" then
 		local bounty = s.store:Get(rec.bid)
 		if not bounty or bounty.del then return end
-		if (bounty.gold or 0) > 0 then
+		if (bounty.gold or 0) > 0 or (bounty.silver or 0) > 0 then
 			-- The two it concerns are told by Debts; this is for everyone else.
 			if s.store:Winner(bounty) == rec and bounty.akey ~= s.meKey then
 				ns:Print(L.MSG_BOUNTY_WON:format(Names.Display(rec.author), subjectOf(bounty), Names.Display(bounty.author),
-					bounty.gold))
+					Fmt.Money(bounty.gold, bounty.silver)))
 			end
 		else
 			ns:Print(L.MSG_BOUNTY_CLAIMED:format(Names.Display(rec.author), subjectOf(bounty), bounty.points))

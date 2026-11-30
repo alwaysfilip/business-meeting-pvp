@@ -1,5 +1,17 @@
 # Business Meeting - PvP
 
+## 0.6.1
+
+- **Guild & Friends List sync.** Automatically syncs your hit list, sightings,
+  contracts and ranks with both your guild and online same-faction Character
+  and Battle.net friends running Business Meeting (also works without a guild).
+  Friends show up with a `friend` tag in Comms and their rank in tooltips.
+- **Gold bounties visible to more players.** Open gold contracts are now shared
+  automatically across your guild, friends and open-world party/raid, with a
+  coin marker above the target's nameplate.
+- Requires everyone to update from 0.6.0 to sync (older clients are flagged in
+  Comms).
+
 ## 0.6.0
 
 - **Only opposing-faction enemies on the hit list.** Players of your own

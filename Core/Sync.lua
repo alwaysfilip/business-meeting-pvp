@@ -254,7 +254,12 @@ function Sync:SendDirty(now)
 				self.store:ClearDirty(id)
 			else
 				if not self:SendBucket(self.store.bucketOf[id], id, now) then return false end
-				self.dirtySent[id] = { at = now, n = (sent and sent.n or 0) + 1 }
+				if self.env.hasLoopback and not self.env.hasLoopback() then
+					self.store:ClearDirty(id)
+					self.dirtySent[id] = nil
+				else
+					self.dirtySent[id] = { at = now, n = (sent and sent.n or 0) + 1 }
+				end
 				return true
 			end
 		end

@@ -203,7 +203,7 @@ local function showBanner(spec)
 			tile:SetPoint("TOPRIGHT", -(PAD + (count - i) * (TILE_W + TILE_GAP)), -ROW_TOP)
 			if data.kind == "contract" then
 				tile:Contract(L.TILE_CONTRACT, data.points, data.gold, L.TILE_POINTS:format(data.points),
-					L.TILE_POINTS_MORE:format(data.points))
+					L.TILE_POINTS_MORE:format(data.points), data.silver)
 			else
 				tile:Record(data.label, data.kills, data.deaths)
 			end
@@ -300,20 +300,18 @@ end
 local function contractTile(seen, listKey)
 	local bounties = ns.Bounties
 	if not (bounties and bounties.Worth) then return nil end
-	local points, n, list, gold = bounties:Worth(seen, listKey)
+	local points, n, list, gold, silver = bounties:Worth(seen, listKey)
 	if not n or n == 0 then return nil end
-	return { kind = "contract", points = points, gold = gold or 0 }, list
+	return { kind = "contract", points = points, gold = gold or 0, silver = silver or 0 }, list
 end
 
 --- A contract in one short piece of text, for when the tiles are taken.
 local function contractText(tile)
-	local text
-	if tile.gold > 0 then
-		text = tile.gold .. " " .. ns.W.Inline("coin", 12) .. "  " .. L.TILE_POINTS_MORE:format(tile.points)
-	else
-		text = L.TILE_POINTS:format(tile.points)
+	if (tile.gold or 0) > 0 or (tile.silver or 0) > 0 then
+		return Fmt.MoneyCompact(tile.gold, tile.silver, 12) .. "  "
+			.. Fmt.Color(Fmt.GOLD, L.TILE_POINTS_MORE:format(tile.points))
 	end
-	return Fmt.Color(Fmt.GOLD, text)
+	return Fmt.Color(Fmt.GOLD, L.TILE_POINTS:format(tile.points))
 end
 
 local function spellTexture(spellID)

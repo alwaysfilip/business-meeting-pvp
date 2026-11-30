@@ -153,6 +153,15 @@ local function collect(add)
 	end
 
 	add("")
+	add("== friends ==")
+	add("C_FriendList: " .. type(_G.C_FriendList) .. "  C_BattleNet: " .. type(_G.C_BattleNet)
+		.. "  BNSendGameData: " .. type(_G.BNSendGameData))
+	if ns.Friends then
+		add(("same-faction Forever friends: %d total, %d online, %d active peers"):format(
+			ns.Friends.count or 0, ns.Friends.onlineCount or 0, #ns.Friends:OnlineTargets(true)))
+	end
+
+	add("")
 	add("== restrictions ==")
 	add("issecretvalue: " .. type(_G.issecretvalue))
 	local chatInfo = _G.C_ChatInfo

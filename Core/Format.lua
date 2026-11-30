@@ -10,11 +10,39 @@ ns.Fmt = Fmt
 Fmt.RED = "ffff8a80"
 Fmt.AMBER = "ffffb347"
 Fmt.GOLD = "fff0c75e"
+Fmt.SILVER = "ffd0d4dc"
 Fmt.GREY = "ffa9a69b"
 Fmt.LINK = "ff8fd3ff"
 
 function Fmt.Color(hex, text)
 	return "|c" .. hex .. text .. "|r"
+end
+
+function Fmt.MoneyCopper(gold, silver)
+	return (gold or 0) * 10000 + (silver or 0) * 100
+end
+
+--- Human-readable bounty amount: "50 gold", "50 silver", "2g 50s", or "".
+function Fmt.Money(gold, silver)
+	gold, silver = floor(gold or 0), floor(silver or 0)
+	if gold > 0 and silver > 0 then return ("%dg %ds"):format(gold, silver) end
+	if gold > 0 then return ("%d gold"):format(gold) end
+	if silver > 0 then return ("%d silver"):format(silver) end
+	return ""
+end
+
+--- Compact coloured bounty amount with coin icon for tables and banners.
+function Fmt.MoneyCompact(gold, silver, coinSize)
+	gold, silver = floor(gold or 0), floor(silver or 0)
+	local W = ns.W
+	local parts = {}
+	if gold > 0 then
+		parts[#parts + 1] = Fmt.Color(Fmt.GOLD, tostring(gold)) .. (W and (" " .. W.Inline("coin", coinSize or 12)) or "g")
+	end
+	if silver > 0 then
+		parts[#parts + 1] = Fmt.Color(Fmt.SILVER, tostring(silver) .. "s")
+	end
+	return table.concat(parts, " ")
 end
 
 local function classInfo(classID)

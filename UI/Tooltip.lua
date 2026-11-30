@@ -45,17 +45,22 @@ local function addBounty(tooltip, info, key)
 	if line then tooltip:AddLine(line, 0.94, 0.78, 0.37) end
 end
 
---- A guildmate: their Business Meeting rank, if they run the addon.
+--- A guildmate or friend: their Business Meeting rank, if they run the addon.
 local function addGuildmate(tooltip, session, unit)
-	if not _G.UnitIsInMyGuild then return end
-	local ok, inGuild = pcall(_G.UnitIsInMyGuild, unit)
-	if not (ok and not Util.IsSecret(inGuild) and inGuild) then return end
+	local inGuild = false
+	if _G.UnitIsInMyGuild then
+		local ok, v = pcall(_G.UnitIsInMyGuild, unit)
+		inGuild = ok and not Util.IsSecret(v) and v and true or false
+	end
 	local name = Names.OfUnit(unit)
 	if not name then return end
 	local key = Names.Key(name)
+	local isFriend = ns.Friends and ns.Friends.IsFriend(key)
+	if not (inGuild or isFriend) then return end
 	local disgrace = ns.Debts and ns.Debts:Dishonor(key)
 	if disgrace then
-		tooltip:AddLine(L.TIP_DISHONORED:format(disgrace.gold, Names.Display(disgrace.winner)), 1, 0.54, 0.50)
+		tooltip:AddLine(L.TIP_DISHONORED:format(Fmt.Money(disgrace.gold, disgrace.silver),
+			Names.Display(disgrace.winner)), 1, 0.54, 0.50)
 		return
 	end
 	local rec = session.store:Member(key)

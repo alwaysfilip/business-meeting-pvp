@@ -165,8 +165,8 @@ TABS.g = {
 TABS.b = {
 	label = L.TAB_BOUNTIES,
 	columns = {
-		{ title = L.COL_TARGET, w = 190 }, { title = L.COL_POINTS, w = 54 }, { title = L.COL_GOLD, w = 60 },
-		{ title = L.COL_REWARD, w = 140 }, { title = L.COL_POSTED_BY, w = 120 }, { title = L.COL_CLAIMS, w = 250 },
+		{ title = L.COL_TARGET, w = 190 }, { title = L.COL_POINTS, w = 54 }, { title = L.COL_GOLD, w = 80 },
+		{ title = L.COL_REWARD, w = 140 }, { title = L.COL_POSTED_BY, w = 120 }, { title = L.COL_CLAIMS, w = 230 },
 		{ title = L.COL_POSTED, w = 90 },
 	},
 	items = function(s) return s.store:Bounties(nil, nil, GetServerTime()) end,
@@ -180,8 +180,10 @@ TABS.b = {
 	end,
 	cells = function(view)
 		local rec = view.rec
-		local gold = rec.gold or 0
-		local claims = grey(gold > 0 and L.BOUNTY_OPEN or L.NO_CLAIMS)
+		local gold, silver = rec.gold or 0, rec.silver or 0
+		local hasCoin = gold > 0 or silver > 0
+		local openText = gold > 0 and L.BOUNTY_OPEN or (silver > 0 and L.BOUNTY_OPEN_SILVER or L.NO_CLAIMS)
+		local claims = grey(openText)
 		if view.debt then
 			claims = debtStatus(view.debt, GetServerTime())
 		elseif view.total > 0 then
@@ -193,7 +195,7 @@ TABS.b = {
 		end
 		return {
 			bountyTarget(rec), Fmt.Color(Fmt.GOLD, tostring(rec.points)),
-			gold > 0 and (Fmt.Color(Fmt.GOLD, tostring(gold)) .. " " .. W.Inline("coin", 12)) or grey("–"),
+			hasCoin and Fmt.MoneyCompact(gold, silver, 12) or grey("–"),
 			rec.reward ~= "" and rec.reward or grey("–"), Names.Display(rec.author), claims, Fmt.Ago(rec.at),
 		}
 	end,
@@ -512,6 +514,9 @@ TABS.u = {
 		local name = Names.Display(u.name)
 		if u.me then name = Fmt.Color(Fmt.GOLD, name) end
 		local status = u.online and Fmt.Color(GREEN, L.USER_ONLINE) or grey(L.USER_OFFLINE)
+		if u.source == "friend" and not u.me then
+			status = status .. " · " .. Fmt.Color("ff69a8ff", L.USER_FRIEND)
+		end
 		if u.standing == "old" then
 			status = status .. " · " .. Fmt.Color(Fmt.AMBER, L.USER_OLD)
 		elseif u.standing == "new" then
@@ -523,6 +528,7 @@ TABS.u = {
 		local sum = ns.Users:Summary()
 		local text = sum.total > 0 and L.USERS_SUMMARY:format(sum.have, sum.total) or L.USERS_SUMMARY_PLAIN:format(sum.have)
 		text = text .. "   ·   " .. L.USERS_ONLINE:format(sum.online)
+		if (sum.friends or 0) > 0 then text = text .. "   ·   " .. L.USERS_FRIENDS:format(sum.friends) end
 		if sum.old > 0 then text = text .. "   ·   " .. Fmt.Color(Fmt.AMBER, L.USERS_OLD:format(sum.old)) end
 		if sum.new > 0 then text = text .. "   ·   " .. Fmt.Color(Fmt.AMBER, L.USERS_NEW:format(sum.new)) end
 		return text
@@ -571,7 +577,9 @@ local function tipBounty(view)
 	local rec = view.rec
 	GameTooltip:AddLine(bountyTarget(rec))
 	GameTooltip:AddLine(L.BOUNTY_WORTH:format(rec.points), 0.94, 0.78, 0.37)
-	if (rec.gold or 0) > 0 then GameTooltip:AddLine(L.BOUNTY_GOLD_FIRST:format(rec.gold), 0.94, 0.78, 0.37, true) end
+	if (rec.gold or 0) > 0 or (rec.silver or 0) > 0 then
+		GameTooltip:AddLine(L.BOUNTY_GOLD_FIRST:format(Fmt.Money(rec.gold, rec.silver)), 0.94, 0.78, 0.37, true)
+	end
 	if rec.reward ~= "" then GameTooltip:AddLine(L.BOUNTY_PROMISED:format(rec.reward), 1, 1, 1, true) end
 	GameTooltip:AddLine(L.TIP_BY:format(Names.Display(rec.author), Fmt.Ago(rec.at)), 0.66, 0.65, 0.61)
 	local debt = view.debt
@@ -592,7 +600,8 @@ end
 local function tipMember(m)
 	GameTooltip:AddLine(Names.Display(m.name))
 	if m.dishonored then
-		GameTooltip:AddLine(L.TIP_DISHONORED:format(m.dishonored.gold, Names.Display(m.dishonored.winner)), 1, 0.54, 0.5, true)
+		GameTooltip:AddLine(L.TIP_DISHONORED:format(Fmt.Money(m.dishonored.gold, m.dishonored.silver),
+			Names.Display(m.dishonored.winner)), 1, 0.54, 0.5, true)
 	end
 	GameTooltip:AddLine(m.rank and m.rank.title or L.UNRANKED, 0.94, 0.78, 0.37)
 	GameTooltip:AddLine(L.MEMBER_LINE_SPLIT:format(m.kills or 0, m.owKills or 0, m.bgKills or 0, m.deaths or 0,
@@ -961,7 +970,15 @@ function Main:Refresh()
 	f.slider:SetShown(last > 0)
 
 	for key, b in pairs(f.tabs) do b:SetSelected(key == self.tab) end
-	f.subtitle:SetText(W.Caps(L.SUBTITLE) .. (session and (" · <" .. session.guild .. ">") or ""))
+	local scopeText = ""
+	if session then
+		if session.guild then
+			scopeText = " · <" .. session.guild .. ">"
+		elseif session.personal then
+			scopeText = " · " .. W.Caps(L.FRIENDS_LIST)
+		end
+	end
+	f.subtitle:SetText(W.Caps(L.SUBTITLE) .. scopeText)
 	local notice = tab.notice
 	if type(notice) == "function" then notice = (session or tab.personal) and notice() or "" end
 	f.notice:SetText(notice or "")
@@ -1160,14 +1177,24 @@ function Main:UpdateStatus()
 		return
 	end
 	local players, guilds = session.store:Counts()
-	local peers = ns.Users:Summary().online - 1 -- not counting myself
-	f.status:SetText(L.STATUS_COUNTS:format(players, guilds) .. "   ·   "
-		.. (peers > 0 and L.STATUS_PEERS:format(peers) or L.STATUS_ALONE))
+	local sum = ns.Users:Summary()
+	local peers = sum.online - 1 -- not counting myself
+	local peerText
+	if peers <= 0 then
+		peerText = session.personal and L.STATUS_ALONE_FRIENDS or L.STATUS_ALONE
+	elseif session.personal then
+		peerText = L.STATUS_PEERS_FRIENDS:format(peers)
+	elseif (sum.friends or 0) > 0 then
+		peerText = L.STATUS_PEERS_MIXED:format(peers, sum.friends)
+	else
+		peerText = L.STATUS_PEERS:format(peers)
+	end
+	f.status:SetText(L.STATUS_COUNTS:format(players, guilds) .. "   ·   " .. peerText)
 
 	local parts = {}
 	local waiting = #session.store:DirtyIds()
 	if waiting > 0 then parts[#parts + 1] = Fmt.Color(Fmt.AMBER, L.STATUS_PENDING:format(waiting)) end
-	if session.sync.locked then
+	if session.sync.locked and (not ns.Comm or not ns.Comm.InLockdown or ns.Comm.InLockdown()) then
 		parts[#parts + 1] = Fmt.Color(Fmt.AMBER, L.STATUS_LOCKED)
 	elseif session.store.data.agreedAt then
 		parts[#parts + 1] = L.STATUS_SYNCED:format(Fmt.Ago(session.store.data.agreedAt))
@@ -1324,6 +1351,7 @@ function Main:Init()
 	ns:Listen("LIST_CHANGED", markStale)
 	ns:Listen("SESSION_CHANGED", markStale)
 	ns:Listen("ROSTER_CHANGED", markStale)
+	ns:Listen("FRIENDS_CHANGED", markStale)
 	ns:Listen("PROGRESS_CHANGED", markStale)
 	ns:Listen("HISTORY_CHANGED", markStale)
 	ns:Listen("LEDGER_CHANGED", markStale)

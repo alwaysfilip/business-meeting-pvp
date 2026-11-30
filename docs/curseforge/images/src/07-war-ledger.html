@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>War Ledger &amp; Vendor Wishlist</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="slide" style="--glow-x:36%;--glow-y:58%">
+	<div class="copy" style="top:150px;width:900px">
+		<div class="kicker">War Ledger</div>
+		<h1 class="headline one">Somebody <em>keeps the books</em></h1>
+	</div>
+	<p class="lede side" style="left:1010px;top:158px;width:820px">Your PvP rank, honor against the 25,000 cap, battleground marks against the 30 cap, and your battleground reputations, in one tab.</p>
+	<ul class="points" style="position:absolute;left:1216px;top:336px;width:620px;margin:0;gap:26px">
+		<li><div class="mark" data-i="clock"></div><div><b>A warning before the cap</b><span>A line in chat when honor or marks are about to go to waste.</span></div></li>
+		<li><div class="mark" data-i="book"></div><div><b>The vendor, cataloged</b><span>Open a PvP vendor once and its items and prices are remembered.</span></div></li>
+		<li><div class="mark" data-i="coin"></div><div><b>A wishlist that does the sum</b><span>What you still need in honor, marks and gold, and roughly how many battlegrounds that is.</span></div></li>
+	</ul>
+	<div class="chat" style="left:1216px;top:712px"><span class="bm">[BM]</span> <span class="t-amber">Mark cap warning:</span> Arathi Basin Mark at 29 / 30.</div>
+	<div class="chat" style="left:1216px;top:776px"><span class="bm">[BM]</span> <span class="t-amber">Mark cap warning:</span> Alterac Valley Mark at 30 / 30.</div>
+</div>
+<script>
+BM.add(BM.chrome());
+document.querySelectorAll(".mark[data-i]").forEach((m) => { m.innerHTML = BM.ico(m.dataset.i, 19); });
+
+const plate = (x, y, text, small) => BM.add(`<div class="plate" style="left:${x}px;top:${y}px">${text}${small ? ` <small>${small}</small>` : ""}</div>`);
+const grey = (t) => `<span class="t-grey">${t}</span>`;
+const track = (cat, name, prog, note) => ({ cells: [grey(cat), name, prog, note || ""] });
+
+// Honor 21840, marks WSG 18 / AB 29 / AV 30 / DS 11. The wishlist below is priced against these.
+plate(76, 298, "Overview", "/bm ledger");
+BM.add(BM.ui("overview", 76, 328, 1.25, BM.excerpt({
+	notice: "Rank 9 · Honor 21840 / 25000 · Wishlist: 3 item(s) &nbsp;·&nbsp; Need 6160 honor (~15 BGs) · 2 WSG",
+	cols: [["Category", 120], ["Track", 280], ["Progress", 200], ["Status", 240]],
+	rows: [
+		track("Currency", "Honor Points", "21840 / 25000 (87%)", '<span class="t-amber">Spend soon</span>'),
+		track("Rank", "Forever PvP Rank", "Rank 9 · 4120 pts", grey("1–14")),
+		track("Legacy", "PvP Legacy Points", "340"),
+		track("BG Marks", "Warsong Gulch Mark", "18 / 30"),
+		track("BG Marks", "Arathi Basin Mark", "29 / 30", '<span class="t-amber">Near cap</span>'),
+		track("BG Marks", "Alterac Valley Mark", "30 / 30", '<span class="t-red">Capped</span>'),
+		track("BG Marks", "Darkspear Islands Mark", "11 / 30"),
+		track("Reputation", "Silverwing Sentinels", "Revered · 8450 / 21000"),
+		track("Reputation", "The League of Arathor", "Honored · 9120 / 12000"),
+		track("Reputation", "Stormpike Guard", "Exalted", '<span class="t-green">Exalted</span>'),
+	],
+})));
+
+const H = (n) => `<span class="t-gold">${n} Honor</span>`;
+const wished = (need) => `<span class="t-gold">On wishlist</span> · ${grey(need)}`;
+const ready = '<span class="t-green">Ready to buy</span>';
+const item = (name, quality, cost, status) => ({ cells: [`<span class="t-${quality}">[${name}]</span>`, cost, status || grey("–")] });
+
+plate(76, 724, "Wishlist", "from the vendor's stock");
+BM.add(BM.ui("wishlist", 76, 754, 1080 / 854, BM.excerpt({
+	cols: [["Item", 310], ["Cost", 300], ["Wishlist", 220]],
+	rows: [
+		item("Vanguard's Silk Robe", "epic", `${H(13500)} · 30 AV`, ready),
+		item("Vanguard's Silk Cowl", "epic", `${H(12500)} · 20 WSG · 20 AB`, wished("2 WSG")),
+		item("Stormcaller's Signet", "rare", `${H(2000)} · 10 DS`, ready),
+		item("Vanguard's Silk Mantle", "epic", `${H(9800)} · 20 AB · 20 AV`),
+		item("Arathor Scout's Cloak", "rare", `${H(6500)} · 15 AB`),
+		item("Field Medic's Satchel", "rare", `${H(800)} · 2g`),
+	],
+})));
+</script>
+</body>
+</html>

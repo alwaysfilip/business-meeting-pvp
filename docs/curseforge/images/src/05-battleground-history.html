@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battleground history &amp; saved scoreboards</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="slide" style="--glow-x:52%;--glow-y:60%">
+	<div class="copy" style="top:150px;width:900px">
+		<div class="kicker">History</div>
+		<h1 class="headline one">Every match, <em>on the record</em></h1>
+	</div>
+	<p class="lede side" style="left:1024px;top:158px;width:800px">The last 200 battleground scoreboards are saved with your result, kills and honor. Double-click a match to open the whole scoreboard again.</p>
+</div>
+<script>
+BM.add(BM.chrome());
+
+const win = '<span class="t-green">Win</span>', loss = '<span class="t-red">Loss</span>', ended = '<span class="t-grey">Ended</span>';
+const honor = (n) => (n > 0 ? `<span class="t-gold">${n}</span>` : '<span class="t-grey">0</span>');
+const match = (map, result, len, kb, d, hk, h, when, extra) => ({ cells: [map, result, len, kb, d, hk, honor(h), when], ...extra });
+
+BM.add(BM.ui("history", 76, 312, 1.25, BM.mainWindow({
+	tab: "h",
+	guild: "Quarterly Review",
+	notice: "Total 412–187 (OW 148–61 · BG 264–126) · BGs 41 (63%) · Avg honor 412 (1840/h) · Duels 23–9",
+	cols: [["Battleground", 200], ["Result", 76], ["Length", 70], ["KB", 54], ["Deaths", 64], ["HK", 54], ["Honor", 90], ["When", 140]],
+	rows: [
+		match("Arathi Basin", win, "18:42", 9, 3, 41, 486, "12 min ago", { sel: true }),
+		match("Warsong Gulch", win, "14:07", 6, 2, 28, 402, "38 min ago"),
+		match("Warsong Gulch", loss, "22:31", 4, 7, 19, 214, "1 h ago"),
+		match("Darkspear Islands", win, "16:55", 11, 4, 37, 455, "2 h ago"),
+		match("Alterac Valley", win, "41:18", 7, 5, 96, 780, "3 h ago"),
+		match("Arathi Basin", loss, "24:10", 5, 8, 22, 238, "5 h ago"),
+		match("Darkspear Islands", loss, "19:26", 3, 6, 17, 196, "1 d ago"),
+		match("Warsong Gulch", win, "11:48", 8, 1, 30, 418, "1 d ago"),
+		match("Arathi Basin", win, "20:03", 10, 4, 44, 502, "1 d ago"),
+		match("Alterac Valley", loss, "1:02:37", 6, 9, 71, 512, "2 d ago"),
+		match("Warsong Gulch", ended, "25:00", 2, 3, 12, 0, "2 d ago"),
+		match("Darkspear Islands", win, "15:12", 9, 2, 33, 437, "2 d ago"),
+		match("Arathi Basin", win, "17:39", 7, 3, 38, 471, "3 d ago"),
+		match("Warsong Gulch", loss, "19:54", 3, 5, 16, 205, "3 d ago"),
+	],
+	scroll: [0],
+	buttons: [["Battlegrounds", 150, "selected"], ["Duels", 110], ["Hotspots", 130], ["Scoreboard", 210]],
+	status: "12 on the list · 2 guilds &nbsp; · &nbsp; 6 guildmates on comms",
+	sync: "In sync 2 min ago",
+})));
+
+const p = (name, cls, foe, kb, d, hk, dmg, heal) => ({ side: foe ? "foe" : "friend", cells: [BM.who(name, cls, 13), kb, d, hk, dmg, heal] });
+
+BM.add(BM.ui("scoreboard", 1024, 452, 1.2, BM.matchDialog({
+	map: "Arathi Basin",
+	result: '<span class="t-green">Win</span>',
+	sub: "18:42 · KB 9 · Deaths 3 · HK 41 · Honor 486 · 12 min ago",
+	rows: [
+		p("Kari Frost", 8, false, 9, 3, 41, "148.2k", "2140"),
+		p("Grimtusk Bloodaxe", 4, true, 8, 4, 29, "121.7k", "0"),
+		p("Olaf Stormborn", 1, false, 7, 5, 38, "133.0k", "0"),
+		p("Vexara Nightfall", 8, true, 7, 6, 31, "139.4k", "1890"),
+		p("Brenna Ashdown", 3, false, 6, 2, 40, "117.9k", "3310"),
+		p("Morgash Gorefist", 1, true, 6, 7, 27, "102.3k", "0"),
+		p("Zulrakka Venomtongue", 7, true, 5, 3, 33, "64.8k", "98.1k"),
+		p("Edrik Vale", 2, false, 4, 3, 39, "41.2k", "112.6k"),
+		p("Thokk Ironhide", 3, true, 4, 5, 25, "96.5k", "0"),
+		p("Mira Lockwood", 4, false, 4, 6, 30, "88.4k", "0"),
+		p("Krazzik Emberfang", 9, true, 3, 6, 22, "109.8k", "4120"),
+		p("Sylra Duskwhisper", 5, true, 2, 4, 26, "18.6k", "141.3k"),
+		p("Tobias Wren", 5, false, 1, 2, 37, "9870", "156.9k"),
+	],
+})));
+</script>
+</body>
+</html>

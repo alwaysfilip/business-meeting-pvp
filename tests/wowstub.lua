@@ -83,8 +83,9 @@ function Methods:DoubleClick(...) if self.scripts.OnDoubleClick then self.script
 --- Install the imitation as globals and return the world that controls it.
 function Stub.Install()
 	local world = {
-		now = 1000, epoch = 1795252375, timers = {}, events = {}, widgets = {}, chat = {}, sent = {}, errors = {},
-		units = {}, menus = {}, roster = {}, friends = {}, bnetFriends = {}, inGuild = true, locked = false,
+		now = 1000, epoch = 1795252375, timers = {}, events = {}, widgets = {}, chat = {}, sent = {}, bnSent = {},
+		errors = {}, units = {}, menus = {}, roster = {}, friends = {}, bnetFriends = {}, inGuild = true,
+		inGroup = false, inRaid = false, locked = false,
 		inCombat = false, guild = "Northwind Trading", me = { first = "Olaf", surname = "Stormborn" },
 		myFaction = "Alliance", myRank = 3, loopback = true,
 		bgScores = {}, bgWinner = nil, bgRunTimeMs = 0, instanceName = nil, spiritHealerTime = 0,
@@ -191,10 +192,11 @@ function Stub.Install()
 	end
 	G.UnitCanAttack = G.UnitIsEnemy
 	G.C_FriendList = {
+		ShowFriends = function() world:Fire("FRIENDLIST_UPDATE") end,
 		GetNumFriends = function() return #world.friends end,
 		GetFriendInfoByIndex = function(i)
 			local f = world.friends[i]
-			return type(f) == "string" and { name = f } or f
+			return type(f) == "string" and { name = f, connected = false } or f
 		end,
 	}
 	G.C_BattleNet = {
@@ -207,7 +209,24 @@ function Stub.Install()
 			local f = world.bnetFriends[i]
 			return f and f[j] or nil
 		end,
+		GetGameAccountInfoByID = function(id)
+			for i = 1, #world.bnetFriends do
+				local accts = world.bnetFriends[i]
+				for j = 1, #accts do
+					if accts[j].gameAccountID == id then return accts[j] end
+				end
+			end
+			return nil
+		end,
 	}
+	G.BNSendGameData = function(id, prefix, text)
+		assert(#text <= 255, "bnet game data over 255 bytes")
+		if world.locked then return false end
+		world.bnSent[#world.bnSent + 1] = { id = id, prefix = prefix, text = text }
+		return true
+	end
+	G.IsInGroup = function() return (world.inGroup or world.inRaid) and true or false end
+	G.IsInRaid = function() return world.inRaid and true or false end
 	G.UnitFactionGroup = function(token) return field(token, "faction") end
 	G.UnitName = function(token) return field(token, "name"), field(token, "surname") end
 	G.UnitNameUnmodified = G.UnitName
@@ -328,29 +347,38 @@ function Stub.Install()
 	}
 
 	-- Addon messages
-	local function deliver(prefix, text, sender)
+	local function deliver(prefix, text, sender, channel)
 		world.timers[#world.timers + 1] = { at = world.now + 0.2, fn = function()
-			world:Fire("CHAT_MSG_ADDON", prefix, text, "GUILD", sender)
+			world:Fire("CHAT_MSG_ADDON", prefix, text, channel or "GUILD", sender)
 		end }
 	end
 	G.C_ChatInfo = {
 		RegisterAddonMessagePrefix = function() return 0 end,
 		InChatMessagingLockdown = function() return world.locked end,
-		SendAddonMessage = function(prefix, text, channel)
+		SendAddonMessage = function(prefix, text, channel, target)
 			assert(#text <= 255, "addon message over 255 bytes")
-			assert(channel == "GUILD")
+			assert(channel == "GUILD" or channel == "WHISPER" or channel == "PARTY" or channel == "RAID",
+				"unexpected channel: " .. tostring(channel))
 			if world.locked then return 11 end
-			world.sent[#world.sent + 1] = { prefix = prefix, text = text }
-			if world.loopback then deliver(prefix, text, world.me.first .. "-" .. world.me.surname) end
+			world.sent[#world.sent + 1] = { prefix = prefix, text = text, channel = channel, target = target }
+			if channel == "GUILD" and world.loopback then
+				deliver(prefix, text, world.me.first .. "-" .. world.me.surname, "GUILD")
+			end
 			return 0
 		end,
 	}
 	G.ChatThrottleLib = { version = 32 }
-	function G.ChatThrottleLib:SendAddonMessage(_, prefix, text, chattype, _, _, callback, arg)
-		local result = G.C_ChatInfo.SendAddonMessage(prefix, text, chattype)
+	function G.ChatThrottleLib:SendAddonMessage(_, prefix, text, chattype, target, _, callback, arg)
+		local result = G.C_ChatInfo.SendAddonMessage(prefix, text, chattype, target)
 		if callback then callback(arg, result == 0, result) end
 	end
-	function world:Receive(prefix, text, sender) deliver(prefix, text, sender) end
+	function world:Receive(prefix, text, sender) deliver(prefix, text, sender, "GUILD") end
+	function world:ReceiveOn(prefix, text, channel, sender) deliver(prefix, text, sender, channel) end
+	function world:ReceiveBN(prefix, text, gameAccountID)
+		world.timers[#world.timers + 1] = { at = world.now + 0.2, fn = function()
+			world:Fire("BN_CHAT_MSG_ADDON", prefix, text, "WHISPER", gameAccountID)
+		end }
+	end
 
 	-- Libraries
 	local libs = {

@@ -99,6 +99,11 @@ function Store.New(data, now)
 	local loaded = {}
 	for id, wire in pairs(data.recs) do
 		local rec = type(wire) == "string" and Codec.DecodeRecord(wire)
+		-- Migrate persisted v4 9-field live bounties by appending silver = 0.
+		if not rec and type(wire) == "string" and wire:sub(1, 1) == "b" then
+			rec = Codec.DecodeRecord(wire .. "~0")
+			if rec then data.recs[id] = rec.wire end
+		end
 		if rec and rec.id == id then
 			loaded[#loaded + 1] = rec
 		else
@@ -637,29 +642,32 @@ end
 
 --- Post (or change) `author`'s bounty on a player (scope "p") or a guild
 --- (scope "g"). `editor` is who writes it now: the author, or an officer.
---- `gold` (whole gold pieces, 0 for none) is what the poster promises the
---- first guildmate to land the killing blow.
-function Store:PostBounty(scope, name, points, reward, author, editor, now, gold)
+--- `gold` (whole gold) and `silver` (0..99) are what the poster promises the
+--- first killer to land the killing blow.
+function Store:PostBounty(scope, name, points, reward, author, editor, now, gold, silver)
 	editor = editor or author
 	local id = Codec.BountyId(scope, Fold(name), Fold(author))
 	local mine = self.recs[id]
 	local live = mine and not mine.del and mine or nil
 	points = math.min(math.max(floor(points or 1), 1), Codec.MAX_POINTS)
-	gold = math.min(math.max(floor(gold or 0), 0), Codec.MAX_GOLD)
-	-- Changing the gold makes it a new posting: kills from before do not win
-	-- gold that was not on offer when they happened.
-	local same = live and (live.gold or 0) == gold
+	local totalSilver = math.max(0, floor((gold or 0) * 100 + (silver or 0) + 0.5))
+	gold = math.min(floor(totalSilver / 100), Codec.MAX_GOLD)
+	silver = (gold >= Codec.MAX_GOLD and totalSilver >= Codec.MAX_GOLD * 100) and 0 or (totalSilver % 100)
+	-- Changing the money makes it a new posting: kills from before do not win
+	-- coin that was not on offer when they happened.
+	local same = live and (live.gold or 0) == gold and (live.silver or 0) == silver
 	return self:_write(Codec.Seal({
 		k = "b", scope = scope, name = live and live.name or name, author = live and live.author or author,
-		mby = editor, ts = self:_nextTs(id, now), at = same and live.at or now, points = points, gold = gold,
+		mby = editor, ts = self:_nextTs(id, now), at = same and live.at or now, points = points,
+		gold = gold, silver = silver,
 		reward = Util.Clean(reward or "", Codec.MAX_REWARD),
 	}), now)
 end
 
---- Who won a gold bounty: the earliest claim on this posting. Returns the
---- claim record, or nil while it is still open (or has no gold).
+--- Who won a coin bounty: the earliest claim on this posting. Returns the
+--- claim record, or nil while it is still open (or has no gold/silver).
 function Store:Winner(bounty)
-	if bounty.del or (bounty.gold or 0) == 0 then return nil end
+	if bounty.del or ((bounty.gold or 0) == 0 and (bounty.silver or 0) == 0) then return nil end
 	local set, best = self.claims[bounty.id], nil
 	if set then
 		for id in pairs(set) do
@@ -736,18 +744,20 @@ function Store:Debt(bounty, now)
 	end
 	local due = claim.ts + Store.DEBT_SECONDS
 	local unpaid = state == "owed" or state == "disputed"
+	local gold, silver = bounty.gold or 0, bounty.silver or 0
 	return {
 		bounty = bounty, poster = bounty.author, pkey = pkey, winner = claim.author, wkey = claim.akey,
-		gold = bounty.gold, at = claim.ts, due = due, state = state,
+		gold = gold, silver = silver, copper = gold * 10000 + silver * 100,
+		at = claim.ts, due = due, state = state,
 		open = unpaid or state == "sent", late = unpaid and now > due,
 	}
 end
 
---- Every debt on a live gold bounty, oldest first.
+--- Every debt on a live gold/silver bounty, oldest first.
 function Store:Debts(now)
 	local list = {}
 	for _, rec in pairs(self.recs) do
-		if rec.k == "b" and not rec.del and (rec.gold or 0) > 0 then
+		if rec.k == "b" and not rec.del and ((rec.gold or 0) > 0 or (rec.silver or 0) > 0) then
 			local debt = self:Debt(rec, now)
 			if debt then list[#list + 1] = debt end
 		end

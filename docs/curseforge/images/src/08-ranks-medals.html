@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open World, BG &amp; Total kills, and 42 medals</title>
+<link rel="stylesheet" href="ui.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div class="slide" style="--glow-x:40%;--glow-y:60%">
+	<div class="copy" style="top:150px;width:900px">
+		<div class="kicker">Ranks &amp; medals</div>
+		<h1 class="headline one">Every killing blow <em>counts</em></h1>
+	</div>
+	<p class="lede side" style="left:1024px;top:158px;width:800px">Battleground killing blows are counted next to open-world ones. Ranks show Open World, BG and Total for every guildmate, with their duel record beside it.</p>
+	<div class="roll" style="left:1340px;top:312px;width:504px">
+		<h2>11 new medals <small>· 42 in total</small></h2>
+		<ol id="medals"></ol>
+	</div>
+</div>
+<script>
+BM.add(BM.chrome());
+
+const gold = (t) => `<span class="t-gold">${t}</span>`, grey = (t) => `<span class="t-grey">${t}</span>`, red = (t) => `<span class="t-red">${t}</span>`;
+const member = (name, rank, ow, bg, pts, duels, medals, extra) => ({
+	cells: [name, rank, ow, bg, gold(ow + bg), pts, duels ? BM.score(duels[0], duels[1]) : grey("–"), medals + grey(" / 42")],
+	...extra,
+});
+
+BM.add(BM.ui("ranks", 76, 312, 1.25, BM.mainWindow({
+	tab: "m",
+	guild: "Quarterly Review",
+	notice: "Your rank: Assassin (total: 412 · open world: 148 · BG: 264) &nbsp; · &nbsp; Ghost in 338 more",
+	cols: [["Name", 175], ["Rank", 145], ["OW", 62], ["BG", 62], ["Total", 70], ["Contract pts", 100], ["Duels", 90], ["Medals", 96]],
+	rows: [
+		member("Olaf Stormborn", "Ghost", 402, 391, 64, [31, 12], 29),
+		member(gold("Kari Frost"), "Assassin", 148, 264, 38, [23, 9], 24),
+		member("Brenna Ashdown", "Cleaner", 187, 96, 45, [8, 3], 21),
+		member("Edrik Vale", "Cleaner", 61, 170, 12, null, 17),
+		member("Mira Lockwood", "Enforcer", 139, 22, 51, [14, 15], 19),
+		member("Tobias Wren", "Enforcer", 34, 88, 6, [2, 1], 13),
+		member("Selwyn Marsh", red("Blacklisted"), 77, 18, red("0"), [5, 7], 12),
+		member("Odette Hale", "Specialist", 52, 31, 9, null, 11),
+		member("Halvard Ironside", "Specialist", 19, 44, 0, [6, 11], 9),
+		member("Runa Kestrel", "Operator", 30, 7, 4, [1, 0], 7),
+		member("Jorik Thane", "Operator", 12, 14, 0, null, 5),
+		member("Wilmar Dunn", "Associate", 9, 4, 2, [0, 2], 4),
+		member("Pella Voss", "Recruit", 3, 0, 0, null, 2),
+		member("Anselm Crane", grey("Unproven"), 0, 0, 0, null, 1),
+	],
+	status: "12 on the list · 2 guilds &nbsp; · &nbsp; 6 guildmates on comms",
+	sync: "In sync 2 min ago",
+})));
+
+// Point at what is new on this tab. Columns start 14 px in; OW begins at 320, Duels at 614 (TABS.m in UI/MainFrame.lua).
+const X = 76, Y = 312, Z = 1.25;
+const spot = (from, width, label) => BM.add(`<div class="spot" data-label="${label}" style="left:${X + (14 + from) * Z}px;top:${Y + 97 * Z}px;width:${width * Z}px;height:${(118 + 14 * 24 - 97 + 3) * Z}px"></div>`);
+spot(320, 194, "Open world · BG · Total");
+spot(614, 90, "Duels");
+
+// The eleven medals added in 0.6.0, as written in Core/Achievements.lua.
+document.getElementById("medals").innerHTML = [
+	["flag", "Battleground Regular", "Win your first battleground."],
+	["flag", "War Veteran", "Win 25 battlegrounds."],
+	["flag", "Field Marshal", "Land 100 killing blows in battlegrounds."],
+	["flag", "Slaughterhouse", "Land 500 killing blows in battlegrounds."],
+	["flag", "Dominating Performance", "10 or more killing blows in a single battleground."],
+	["flag", "Warsong Champion", "Win 10 matches in Warsong Gulch."],
+	["flag", "Basin Tactician", "Win 10 matches in Arathi Basin."],
+	["flag", "Island Raider", "Win 10 matches in Darkspear Islands."],
+	["sword", "Honor Bound", "Win your first 1v1 duel."],
+	["sword", "Duelist", "Win 25 duels."],
+	["sword", "Undefeated", "Win 5 duels in a row."],
+].map((m) => `<li>${BM.ico(m[0], 18)}<div><b>${m[1]}</b><span>${m[2]}</span></div></li>`).join("");
+</script>
+</body>
+</html>

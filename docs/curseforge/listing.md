@@ -29,8 +29,36 @@ Notes for passing review, from CurseForge's moderation policy:
 - If moderators ask for changes, edit the project. Do not delete it and
   start over.
 
-Screenshots from the game would help: the hit list window, an alert with a
-marked nameplate, the radar with someone "ON YOU".
+## Images
+
+Eight images for the project's Images page, 1920 x 1080 PNG, in
+`docs/curseforge/images/`. Upload them in this order; the first one works as
+the featured image. Each has a title and a description to paste.
+
+| File | Title | Description |
+|---|---|---|
+| `01-whats-new.png` | New in 0.6.0 | Battlegrounds, duels and a ledger: BG Targets, BG Timers, an enemy cooldown tracker, saved history, the War Ledger and 42 medals. |
+| `02-bg-targets.png` | BG Targets & Flag Carrier HUD | A click-to-target list of the other team that works in combat, with the flag carriers on top and icons for the hit list, contracts and hostile guilds. |
+| `03-bg-timers.png` | BG Timers & score projection | Countdown bars for gates, base captures, flags and the resurrection wave, and who wins at the current pace in Arathi Basin and Darkspear Islands. |
+| `04-enemy-cooldowns.png` | Enemy Cooldown Tracker | Your opponent's PvP trinket and five class cooldowns in six slots. Starts by itself when the cast can be read, or with a click or keybind. |
+| `05-battleground-history.png` | Battleground history | The last 200 scoreboards, saved with your result, kills and honor. Double-click a match to open it. |
+| `06-duels-hotspots.png` | Duels & world PvP hotspots | 200 duels with win rate and your record per opponent and class, and the zones your guild has seen fighting in during the last hour. |
+| `07-war-ledger.png` | War Ledger & vendor wishlist | PvP rank, honor and mark caps, reputations, and a wishlist that tells you what is still missing. |
+| `08-ranks-medals.png` | Open World, BG & Total kills | Ranks count battleground killing blows too, with duels beside them, and 11 new medals. |
+
+These are drawn, not captured: each is a page in `docs/curseforge/images/src/`
+that redraws the addon's frames from the sizes and colours in `UI/*.lua`, with
+example data. Class and spell icons are stand-ins, because the game's own
+icons are not ours to hand out; the images say so in the corner. After a
+change to a frame, update the matching builder in `src/ui.js` and run:
+
+```sh
+scripts/render-listing-images.sh        # all eight (needs Chrome and ImageMagick)
+scripts/render-listing-images.sh 03     # only the one that starts with 03
+```
+
+Screenshots from the game still help next to these: the hit list window, an
+alert with a marked nameplate, the radar with someone "ON YOU".
 
 ---
 

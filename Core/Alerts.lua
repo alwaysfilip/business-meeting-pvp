@@ -1,9 +1,11 @@
--- What the player sees and hears when someone on the list is nearby.
+-- What the player sees and hears when someone on the list is nearby, when
+-- landing a killing blow / streak / contract kill, or when a 1v1 duel starts.
 --
 -- The banner is built like one of the game's own unit frames rather than a
 -- block of text: a portrait with the class icon and the level, the name on a
 -- bar in the class colour, and tiles for the guild's record against them and
--- any contract. Only the intel and who sanctioned it are sentences.
+-- any contract. Smooth entrance/exit, stamp-slam and bracket-pulse animations
+-- bring big PvP moments to life.
 local _, ns = ...
 
 local Names, Fmt = ns.Names, ns.Fmt
@@ -17,6 +19,7 @@ local SOUND_KOS = 8959 -- SOUNDKIT.RAID_WARNING
 local SOUND_GUILD = 3081 -- SOUNDKIT.TELL_MESSAGE
 local SOUND_ACHIEVEMENT = 888 -- SOUNDKIT.LEVEL_UP
 local SOUND_TARGETED = 8960 -- SOUNDKIT.READY_CHECK
+local SOUND_COIN = 120 -- SOUNDKIT.LOOT_WINDOW_COIN_SOUND
 local SHOW_SECONDS = 7
 
 local WIDTH, HEIGHT, LINE_H = 500, 112, 13
@@ -24,7 +27,82 @@ local PAD, PORTRAIT, ROW_TOP = 12, 48, 30
 local TILE_W, TILE_H, TILE_GAP, WIDE_W = 74, 48, 6, 154
 
 local RED, AMBER, GOLD = { 1, 0.42, 0.36 }, { 1, 0.70, 0.28 }, { 0.94, 0.78, 0.37 }
-local GREEN, VIOLET, ORANGE = { 0.56, 0.82, 0.56 }, { 0.72, 0.55, 1 }, { 1, 0.55, 0.2 }
+local GREEN, VIOLET, ORANGE, DUEL_BLUE = { 0.56, 0.82, 0.56 }, { 0.72, 0.55, 1 }, { 1, 0.55, 0.2 }, { 0.42, 0.76, 1 }
+
+---------------------------------------------------------------------------
+-- Animations
+---------------------------------------------------------------------------
+
+local function buildAnimations(f)
+	if not f.CreateAnimationGroup then return end
+	local ok = pcall(function()
+		local animIn = f:CreateAnimationGroup()
+		local fadeIn = animIn:CreateAnimation("Alpha")
+		fadeIn:SetFromAlpha(0)
+		fadeIn:SetToAlpha(1)
+		fadeIn:SetDuration(0.20)
+		fadeIn:SetSmoothing("OUT")
+		local slide = animIn:CreateAnimation("Translation")
+		slide:SetOffset(0, -14)
+		slide:SetDuration(0.22)
+		slide:SetSmoothing("OUT")
+		f.animIn = animIn
+
+		local animOut = f:CreateAnimationGroup()
+		local fadeOut = animOut:CreateAnimation("Alpha")
+		fadeOut:SetFromAlpha(1)
+		fadeOut:SetToAlpha(0)
+		fadeOut:SetDuration(0.36)
+		fadeOut:SetSmoothing("IN")
+		animOut:SetScript("OnFinished", function()
+			f:Hide()
+			f:SetAlpha(1)
+		end)
+		f.animOut = animOut
+
+		-- Stamp slam: oversized snap down to 1.0x with quick fade-in.
+		if f.stamp and f.stamp.CreateAnimationGroup then
+			local slam = f.stamp:CreateAnimationGroup()
+			local sScale = slam:CreateAnimation("Scale")
+			sScale:SetScaleFrom(1.75, 1.75)
+			sScale:SetScaleTo(1, 1)
+			sScale:SetDuration(0.18)
+			sScale:SetSmoothing("OUT")
+			local sAlpha = slam:CreateAnimation("Alpha")
+			sAlpha:SetFromAlpha(0)
+			sAlpha:SetToAlpha(1)
+			sAlpha:SetDuration(0.14)
+			f.stampSlam = slam
+		end
+
+		-- Subtle bracket pulse for kill streaks & high-drama moments.
+		local pulse = f:CreateAnimationGroup()
+		pulse:SetLooping("BOUNCE")
+		local pA = pulse:CreateAnimation("Alpha")
+		pA:SetFromAlpha(1)
+		pA:SetToAlpha(0.84)
+		pA:SetDuration(0.55)
+		pA:SetSmoothing("IN_OUT")
+		f.pulse = pulse
+	end)
+	if not ok then
+		f.animIn, f.animOut, f.stampSlam, f.pulse = nil, nil, nil, nil
+	end
+end
+
+local function stopAnim(ag)
+	if ag and ag.IsPlaying and ag:IsPlaying() and ag.Stop then pcall(ag.Stop, ag) end
+end
+
+local function playAnim(ag)
+	if not (ns.settings and ns.settings.animations ~= false) then return false end
+	if ag and ag.Play then
+		stopAnim(ag)
+		local ok = pcall(ag.Play, ag)
+		return ok
+	end
+	return false
+end
 
 ---------------------------------------------------------------------------
 -- Banner
@@ -60,6 +138,15 @@ local function createBanner()
 	f.badge.text = W.CapsFont(f.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), 11)
 	f.badge.text:SetPoint("CENTER")
 	f.badge.text:SetText(W.Caps(L.TIP_TITLE))
+
+	-- Stamp pill for special moments (CONTRACT FULFILLED, KILLING SPREE, VERSUS)
+	f.stamp = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	f.stamp:SetSize(124, 17)
+	f.stamp:SetPoint("TOPRIGHT", -PAD, -7)
+	f.stamp.text = W.CapsFont(f.stamp:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), 10)
+	f.stamp.text:SetPoint("CENTER")
+	f.stamp:Hide()
+
 	f.tag = W.Caption(f)
 	f.tag:SetJustifyH("RIGHT")
 
@@ -116,6 +203,8 @@ local function createBanner()
 	f.detail:SetPoint("RIGHT", f.by, "LEFT", -10, 0)
 	f.detail:SetJustifyH("LEFT")
 	f.detail:SetJustifyV("TOP")
+
+	buildAnimations(f)
 	return f
 end
 
@@ -151,7 +240,8 @@ end
 
 --- Show the banner. spec:
 ---   title, color {r, g, b}, icon (a Media name)   the top line
----   kos, tag                                      top right: the Kill on Sight badge, a short text
+---   kos, stamp {text, bg, border, color}, tag     top right badges & tag
+---   pulse                                         pulse subtly for big streaks
 ---   who {name, class, level, kind, guild, glyph, glyphColor}
 ---   tiles {{kind = "record", label, kills, deaths} | {kind = "contract", points, gold}}, at most two
 ---   wide {kind = "rank", title, next, have, need} | {kind = "spell", name, texture}, instead of tiles
@@ -161,6 +251,10 @@ local function showBanner(spec)
 	banner = banner or createBanner()
 	local f = banner
 	f.spec = spec
+	stopAnim(f.animOut)
+	stopAnim(f.pulse)
+	stopAnim(f.stampSlam)
+
 	local r, g, b = spec.color[1], spec.color[2], spec.color[3]
 	f:SetBackdropBorderColor(r * 0.45, g * 0.45, b * 0.45, 1)
 	W.TintBrackets(f, r, g, b)
@@ -169,9 +263,31 @@ local function showBanner(spec)
 	f.title:SetText(W.Caps(spec.title))
 	f.title:SetTextColor(r, g, b)
 
-	f.badge:SetShown(spec.kos and true or false)
+	local showKos = spec.kos and true or false
+	local st = spec.stamp
+	f.badge:SetShown(showKos)
+
+	if st and st.text then
+		f.stamp:ClearAllPoints()
+		if showKos then
+			f.stamp:SetPoint("RIGHT", f.badge, "LEFT", -6, 0)
+		else
+			f.stamp:SetPoint("TOPRIGHT", -PAD, -7)
+		end
+		W.Skin(f.stamp, st.bg or { 0.46, 0.09, 0.09 }, st.border or W.C.gold, 0.96)
+		local sc = st.color or { 1, 0.94, 0.78 }
+		f.stamp.text:SetText(W.Caps(st.text))
+		f.stamp.text:SetTextColor(sc[1], sc[2], sc[3])
+		f.stamp:SetWidth(math.max(70, #st.text * 6.5 + 18))
+		f.stamp:Show()
+	else
+		f.stamp:Hide()
+	end
+
 	f.tag:ClearAllPoints()
-	if spec.kos then
+	if st and st.text then
+		f.tag:SetPoint("RIGHT", f.stamp, "LEFT", -8, 0)
+	elseif showKos then
 		f.tag:SetPoint("RIGHT", f.badge, "LEFT", -8, 0)
 	else
 		f.tag:SetPoint("TOPRIGHT", -PAD, -10)
@@ -223,10 +339,19 @@ local function showBanner(spec)
 
 	f:SetAlpha(1)
 	f:Show()
+	playAnim(f.animIn)
+	if st and st.text then playAnim(f.stampSlam) end
+	if spec.pulse then playAnim(f.pulse) end
+
 	local token = (f.token or 0) + 1
 	f.token = token
 	C_Timer.After(SHOW_SECONDS, function()
-		if banner.token == token then banner:Hide() end
+		if banner and banner.token == token then
+			stopAnim(banner.pulse)
+			if not playAnim(banner.animOut) then
+				banner:Hide()
+			end
+		end
 	end)
 end
 
@@ -236,7 +361,7 @@ local function play(soundID)
 end
 
 ---------------------------------------------------------------------------
--- Text
+-- Text & streak helpers
 ---------------------------------------------------------------------------
 
 --- "added by Olaf, 3 d ago" plus the reason of the oldest report, and a
@@ -256,6 +381,20 @@ local function cooled(key)
 	if last and now - last < (ns.settings.alertCooldown or 60) then return false end
 	Alerts.last[key] = now
 	return true
+end
+
+local function streakSpec(streak)
+	if not streak or streak < 2 then return nil end
+	if streak >= 10 then
+		return { text = L.STREAK_10, color = RED, bg = { 0.48, 0.06, 0.08 }, border = GOLD, sound = SOUND_ACHIEVEMENT, pulse = true }
+	elseif streak >= 8 then
+		return { text = L.STREAK_8, color = RED, bg = { 0.48, 0.08, 0.09 }, border = RED, sound = SOUND_KOS, pulse = true }
+	elseif streak >= 5 then
+		return { text = L.STREAK_5, color = ORANGE, bg = { 0.46, 0.20, 0.05 }, border = GOLD, sound = SOUND_KOS, pulse = true }
+	elseif streak >= 3 then
+		return { text = L.STREAK_3, color = GOLD, bg = { 0.24, 0.18, 0.05 }, border = GOLD, sound = SOUND_TARGETED, pulse = true }
+	end
+	return { text = L.STREAK_2, color = GREEN, bg = { 0.12, 0.28, 0.16 }, border = GREEN, sound = SOUND_GUILD, pulse = false }
 end
 
 ---------------------------------------------------------------------------
@@ -479,19 +618,85 @@ function Alerts:Targeted(seen, about, pet)
 end
 
 --- Our own killing blow on an enemy player: a confirmed kill. `st` are the
---- player's totals, `tier` the rank they hold and `nextTier` the one they are
---- working towards.
-function Alerts:Deal(seen, st, nextTier, tier)
+--- player's totals, `tier` the rank they hold, `nextTier` the one they are
+--- working towards, and `claimed` (optional) the contract payout summary.
+function Alerts:Deal(seen, st, nextTier, tier, claimed)
 	if not ns.settings.banner then return false end
 	local total = ns.Progress and ns.Progress.TotalKills(st) or st.kills
+	local streak = st.streak or 0
+	local sk = streakSpec(streak)
 	local parts = { L.DEAL_COUNT:format(total) }
-	if st.streak > 1 then parts[#parts + 1] = L.DEAL_STREAK:format(st.streak) end
+	if streak > 1 then parts[#parts + 1] = L.DEAL_STREAK:format(streak) end
 	if nextTier then parts[#parts + 1] = L.DEAL_NEXT:format(nextTier.kills - total, nextTier.title) end
-	showBanner({ title = L.DEAL_TITLE, color = GREEN, icon = "check", who = person(seen),
-		tag = st.streak > 1 and L.DEAL_STREAK:format(st.streak) or nil,
+
+	local color, icon, stamp, by, pulse = GREEN, "check", nil, "", false
+	if claimed then
+		color = GOLD
+		icon = "coin"
+		pulse = true
+		stamp = { text = L.STAMP_FULFILLED, bg = { 0.46, 0.10, 0.08 }, border = GOLD, color = { 1, 0.94, 0.78 } }
+		by = contractText(claimed)
+		play(SOUND_COIN)
+	elseif sk then
+		color = sk.color
+		pulse = sk.pulse
+		stamp = { text = sk.text, bg = sk.bg, border = sk.border, color = { 1, 0.95, 0.85 } }
+		if sk.sound then play(sk.sound) end
+	end
+
+	showBanner({
+		title = L.DEAL_TITLE,
+		color = color,
+		icon = icon,
+		who = person(seen),
+		stamp = stamp,
+		pulse = pulse,
+		tag = streak > 1 and L.DEAL_STREAK:format(streak) or nil,
 		wide = { kind = "rank", title = tier and tier.title or L.UNRANKED, next = nextTier and nextTier.title,
 			have = total, need = nextTier and nextTier.kills },
-		line = table.concat(parts, " · ") })
+		line = table.concat(parts, " · "),
+		by = by,
+	})
+	return true
+end
+
+--- 1v1 Duel "Versus" fight card when a duel starts.
+function Alerts:Duel(opp)
+	if not (ns.settings.banner and ns.settings.duelBanner) then return false end
+	if not opp or not opp.name then return false end
+	local sum = ns.History and ns.History:Summary() or nil
+	local vsOpp = sum and opp.key and sum.duelByOpponent and sum.duelByOpponent[opp.key] or nil
+	local vsCls = sum and opp.class and sum.duelByClass and sum.duelByClass[opp.class] or nil
+	local clsName = opp.class and Fmt.ClassName(opp.class) or nil
+
+	local tiles = {}
+	if vsOpp and (vsOpp.w + vsOpp.l) > 0 then
+		tiles[#tiles + 1] = recordTile(L.DUEL_VS_OPP, vsOpp.w, vsOpp.l)
+	end
+	if vsCls and clsName and (vsCls.w + vsCls.l) > 0 then
+		tiles[#tiles + 1] = recordTile(L.DUEL_VS_CLASS:format(clsName), vsCls.w, vsCls.l)
+	end
+
+	local line
+	if #tiles == 0 then
+		line = L.DUEL_VS_FIRST
+	else
+		local bits = {}
+		if vsOpp then bits[#bits + 1] = L.HISTORY_VS_OPPONENT:format(Names.Display(opp.name), vsOpp.w, vsOpp.l) end
+		if vsCls and clsName then bits[#bits + 1] = L.HISTORY_VS_CLASS:format(clsName, vsCls.w, vsCls.l) end
+		line = table.concat(bits, "   ·   ")
+	end
+
+	showBanner({
+		title = L.DUEL_VS_TITLE,
+		color = DUEL_BLUE,
+		icon = "sword",
+		stamp = { text = L.DUEL_VS_TAG, bg = { 0.10, 0.22, 0.38 }, border = DUEL_BLUE, color = { 0.88, 0.95, 1 } },
+		who = person(opp),
+		tiles = tiles,
+		line = line,
+	})
+	play(SOUND_TARGETED)
 	return true
 end
 
@@ -504,12 +709,40 @@ function Alerts:Achievement(a)
 	play(SOUND_ACHIEVEMENT)
 end
 
---- Show the banner with sample data (used by /bm test).
-function Alerts:Test()
+--- Show sample banners or a Wanted Poster preview (/bm test [kill|streak|bounty|duel|poster]).
+function Alerts:Test(kind)
+	kind = type(kind) == "string" and kind:lower() or ""
+	local sample = { name = "Grimtusk-Bloodaxe", class = 4, race = 2, level = 60, guild = "Hostile Takeover" }
+	if kind == "poster" then
+		if ns.WantedPoster then ns.WantedPoster:OpenSample() end
+		return
+	elseif kind == "duel" then
+		self:Duel({ name = "Vexara-Nightfall", key = "vexara-nightfall", class = 8, race = 5, level = 60,
+			guild = "Hostile Takeover" })
+		return
+	elseif kind == "bounty" then
+		self:Deal(sample, { kills = 42, bgKills = 18, streak = 2 }, { title = "Enforcer", kills = 100 },
+			{ title = "Specialist", kills = 50 }, { count = 1, points = 25, gold = 50, silver = 0 })
+		return
+	elseif kind == "streak" then
+		self:Deal(sample, { kills = 45, bgKills = 18, streak = 5 }, { title = "Enforcer", kills = 100 },
+			{ title = "Specialist", kills = 50 })
+		return
+	elseif kind == "kill" then
+		self:Deal(sample, { kills = 42, bgKills = 18, streak = 1 }, { title = "Enforcer", kills = 100 },
+			{ title = "Specialist", kills = 50 })
+		return
+	end
 	showBanner({ title = L.ALERT_TITLE, color = RED, icon = "skull",
 		who = { name = "Grimtusk Bloodaxe", class = 4, level = 60, kind = Fmt.Kind({ race = 2, class = 4 }),
 			guild = "Hostile Takeover" },
 		tiles = { { kind = "record", label = L.TILE_GUILD, kills = 3, deaths = 7 }, { kind = "contract", points = 25, gold = 50 } },
 		line = "“Ganking lowbies in STV”", by = L.ALERT_BY:format("Olaf", "3 d ago") })
 	play(SOUND_KOS)
+end
+
+function Alerts:Init()
+	ns:Listen("DUEL_STARTED", function(opp)
+		Alerts:Duel(opp)
+	end)
 end

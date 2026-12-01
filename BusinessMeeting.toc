@@ -34,6 +34,7 @@ Core\Format.lua
 Core\Comm.lua
 Core\Alerts.lua
 Core\Detect.lua
+Core\Dossier.lua
 Core\Sightings.lua
 Core\Actions.lua
 Core\Feuds.lua
@@ -55,6 +56,8 @@ Core\Stealth.lua
 Core\Probe.lua
 
 UI\Widgets.lua
+UI\Portraits.lua
+UI\WantedPoster.lua
 UI\MainFrame.lua
 UI\AddDialog.lua
 UI\Revenge.lua

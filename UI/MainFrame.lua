@@ -1,21 +1,20 @@
 -- The main window, in eight tabs:
---   Hit list      who is Kill on Sight, why, who says so, where last seen
+--   Hit list      who is Kill on Sight, plus a Target Dossier side card
 --   Guilds        enemy guilds on the list (officers)
---   Contracts     prices on enemy heads, and who has collected
---   Ranks         every guildmate's OW/BG/Total kills, rank, duels & contract pts
---   History       saved battleground scoreboards, 1v1 duels & world PvP hotspots
---   Ledger        Forever PvP rank, Honor/Marks caps, BG reps & vendor wishlist
---   Medals        what you have earned, and how many guildmates have
---   Comms         which guildmates run Business Meeting, and on which version
--- Each tab describes its columns, rows and buttons in TABS below; the window
--- itself is shared.
+--   Contracts     Wanted Poster Board (2D grid + 3D inspect) or table list
+--   Ranks         leaderboard with rank progress bar, tier chevrons & podium
+--   History       saved BG scoreboards, 1v1 duels & heat-bar PvP hotspots
+--   Ledger        Forever PvP rank, visual Honor/Marks/Rep bars & wishlist
+--   Medals        Visual Medal Wall with live progress bars, or table list
+--   Comms         which guildmates & friends run Business Meeting
 local _, ns = ...
 
 local W, Fmt, Names, Util, Roster = ns.W, ns.Fmt, ns.Names, ns.Util, ns.Roster
+local Portraits, WantedPoster = ns.Portraits, ns.WantedPoster
 local L = ns.L
 
-local Main = { tab = "r", historyMode = "bg", ledgerMode = "overview", offset = 0, items = {}, selected = nil,
-	stale = true }
+local Main = { tab = "r", historyMode = "bg", ledgerMode = "overview", offset = 0, posterPage = 1,
+	items = {}, selected = nil, stale = true }
 ns.MainFrame = Main
 
 local WIDTH, HEIGHT = 980, 520
@@ -23,7 +22,21 @@ local PAD = 14
 local ROW_H, ROWS = 24, 14
 local LIST_TOP = 118
 local MAX_COLS = 8
+local POSTERS_PER_PAGE = 4
+local MEDAL_COLS, MEDAL_ROWS = 3, 4
+local DOSSIER_W = 264
 local TAB_ORDER = { "r", "g", "b", "m", "h", "l", "a", "u" }
+
+local GREEN = "ff8fd18f"
+local MEDAL_CAT_COLORS = {
+	kills = { 0.90, 0.34, 0.32 },
+	streaks = { 1.00, 0.68, 0.24 },
+	revenge = { 0.94, 0.42, 0.42 },
+	contracts = { 0.94, 0.78, 0.37 },
+	guild = { 0.85, 0.64, 0.30 },
+	bg = { 0.40, 0.72, 1.00 },
+	duels = { 0.56, 0.84, 0.58 },
+}
 
 local function grey(text)
 	return Fmt.Color(Fmt.GREY, text)
@@ -52,8 +65,6 @@ local function bountyTarget(rec)
 	return Names.Display(rec.name)
 end
 
-local GREEN = "ff8fd18f"
-
 --- Where the gold of a won bounty stands: "Kari Frost · owed, 36 h left".
 local function debtStatus(debt, now)
 	local text
@@ -73,6 +84,40 @@ local function debtStatus(debt, now)
 	return L.DEBT_WON_BY:format(Names.Display(debt.winner)) .. " · " .. text
 end
 
+local function isPosterBoard()
+	return Main.tab == "b" and (not ns.settings or ns.settings.bountyView ~= "list")
+end
+
+local function isMedalWall()
+	return Main.tab == "a" and (not ns.settings or ns.settings.medalsView ~= "list")
+end
+
+local function showDossierDrawer()
+	return Main.tab == "r" and Main.selected ~= nil and ns.session ~= nil
+		and ns.session.store:Player(Main.selected) ~= nil
+end
+
+local function rankBadge(rank)
+	if not rank then return "" end
+	local n = rank.n or 1
+	local r, g, b = 160, 170, 185
+	if n >= 9 then
+		r, g, b = 255, 110, 96
+	elseif n >= 7 then
+		r, g, b = 240, 199, 94
+	elseif n >= 4 then
+		r, g, b = 215, 180, 108
+	end
+	return W.Inline("chevrons", 11, r, g, b) .. " "
+end
+
+local function podiumPrefix(index)
+	if index == 1 then return Fmt.Color("ffffd85c", "#1 ") end
+	if index == 2 then return Fmt.Color("ffd6dce6", "#2 ") end
+	if index == 3 then return Fmt.Color("ffdf9c62", "#3 ") end
+	return ""
+end
+
 ---------------------------------------------------------------------------
 -- Tabs
 ---------------------------------------------------------------------------
@@ -81,13 +126,20 @@ local TABS = {}
 
 -- Players ------------------------------------------------------------------
 
+local PLAYERS_FULL_COLS = {
+	{ title = L.COL_NAME, w = 180 }, { title = L.COL_LEVEL, w = 36 }, { title = L.COL_GUILD, w = 150 },
+	{ title = L.COL_REASON, w = 220 }, { title = L.COL_BY, w = 110 }, { title = L.COL_SEEN, w = 150 },
+	{ title = L.COL_SCORE, w = 60 },
+}
+
+local PLAYERS_COMPACT_COLS = {
+	{ title = L.COL_NAME, w = 172 }, { title = L.COL_LEVEL, w = 34 }, { title = L.COL_GUILD, w = 136 },
+	{ title = L.COL_REASON, w = 246 }, { title = L.COL_SCORE, w = 66 },
+}
+
 TABS.r = {
 	label = L.TAB_PLAYERS,
-	columns = {
-		{ title = L.COL_NAME, w = 180 }, { title = L.COL_LEVEL, w = 36 }, { title = L.COL_GUILD, w = 150 },
-		{ title = L.COL_REASON, w = 220 }, { title = L.COL_BY, w = 110 }, { title = L.COL_SEEN, w = 150 },
-		{ title = L.COL_SCORE, w = 60 },
-	},
+	columns = function() return showDossierDrawer() and PLAYERS_COMPACT_COLS or PLAYERS_FULL_COLS end,
 	items = function(s) return s.store:Players() end,
 	sort = function(a, b)
 		local sa, sb = a.seen and a.seen.at or 0, b.seen and b.seen.at or 0
@@ -117,17 +169,26 @@ TABS.r = {
 			where = Fmt.Ago(seen.at) .. (zone and (" · " .. zone) or "")
 		end
 		local name = Fmt.PlayerName(subject)
-		-- The game's own class icon in front of the name, once the class is known
 		local classIcon = W.ClassInline(subject.facts and subject.facts.class, 14)
 		if classIcon ~= "" then name = classIcon .. " " .. name end
 		if session and ns.Bounties:Worth(bountyInfo(subject), subject.key) > 0 then
 			name = name .. " " .. W.Inline("coin", 11)
 		end
+		local lvl = facts and facts.level and tostring(facts.level) or grey("??")
+		local score = Fmt.Score(subject.kills, subject.deaths)
+		if showDossierDrawer() then
+			return { name, lvl, guild, first.reason .. more(subject), score }
+		end
 		return {
-			name, facts and facts.level and tostring(facts.level) or grey("??"), guild,
-			first.reason .. more(subject), Names.Display(first.author) .. more(subject), where,
-			Fmt.Score(subject.kills, subject.deaths),
+			name, lvl, guild, first.reason .. more(subject), Names.Display(first.author) .. more(subject), where, score,
 		}
+	end,
+	notice = function()
+		local nem = ns.Dossier and ns.Dossier:TopNemesis()
+		if nem then
+			return Fmt.Color(Fmt.RED, L.DOSSIER_NEMESIS_LINE:format(Names.Display(nem.name), nem.kills, nem.deaths))
+		end
+		return ""
 	end,
 	empty = L.EMPTY_PLAYERS,
 }
@@ -208,21 +269,23 @@ TABS.b = {
 TABS.m = {
 	label = L.TAB_RANKS,
 	columns = {
-		{ title = L.COL_NAME, w = 175 }, { title = L.COL_RANK, w = 145 }, { title = L.COL_OW, w = 62 },
-		{ title = L.COL_BG, w = 62 }, { title = L.COL_TOTAL, w = 70 }, { title = L.COL_BOUNTY_POINTS, w = 100 },
-		{ title = L.COL_DUELS, w = 90 }, { title = L.COL_ACHIEVEMENTS, w = 96 },
+		{ title = L.COL_NAME, w = 185 }, { title = L.COL_RANK, w = 155 }, { title = L.COL_OW, w = 58 },
+		{ title = L.COL_BG, w = 58 }, { title = L.COL_TOTAL, w = 66 }, { title = L.COL_BOUNTY_POINTS, w = 96 },
+		{ title = L.COL_DUELS, w = 88 }, { title = L.COL_ACHIEVEMENTS, w = 96 },
 	},
 	items = function() return ns.Progress:Roll() end,
 	matches = function(m, q)
 		return contains(q, m.name, m.rank and m.rank.title, m.dishonored and L.DISHONORED)
 	end,
-	cells = function(m)
+	cells = function(m, idx)
 		local name = Names.Display(m.name)
 		if m.me then name = Fmt.Color(Fmt.GOLD, name) end
-		local rank, points = m.rank and m.rank.title or grey(L.UNRANKED), tostring(m.points or 0)
+		name = podiumPrefix(idx or 99) .. name
+		local rank = m.rank and (rankBadge(m.rank) .. m.rank.title) or grey(L.UNRANKED)
+		local points = tostring(m.points or 0)
 		if m.dishonored then
-			-- An unpaid bounty: no rank, and the bounty points count for nothing.
-			rank, points = Fmt.Color(Fmt.RED, L.DISHONORED), Fmt.Color(Fmt.RED, "0")
+			rank = W.Inline("skull", 11, 255, 110, 100) .. " " .. Fmt.Color(Fmt.RED, "[" .. L.DISHONORED .. "]")
+			points = Fmt.Color(Fmt.RED, "0")
 		end
 		local dw, dl = m.duelWins or 0, m.duelLosses or 0
 		local duels = (dw + dl > 0) and Fmt.Score(dw, dl) or grey("–")
@@ -246,7 +309,7 @@ TABS.m = {
 	empty = L.EMPTY_RANKS,
 }
 
--- History (Battlegrounds & Duels) ------------------------------------------
+-- History (Battlegrounds, Duels & Hotspots) --------------------------------
 
 local HISTORY_BG_COLS = {
 	{ title = L.COL_MAP, w = 200 }, { title = L.COL_RESULT, w = 76 }, { title = L.COL_DURATION, w = 70 },
@@ -260,8 +323,8 @@ local HISTORY_DUEL_COLS = {
 }
 
 local HISTORY_HOTSPOT_COLS = {
-	{ title = L.COL_ZONE, w = 240 }, { title = L.COL_ACTIVITY, w = 80 }, { title = L.COL_SIGHTINGS, w = 90 },
-	{ title = L.COL_KILLS, w = 70 }, { title = L.COL_DEATHS, w = 70 }, { title = L.COL_COORDS, w = 100 },
+	{ title = L.COL_ZONE, w = 220 }, { title = L.COL_ACTIVITY, w = 140 }, { title = L.COL_SIGHTINGS, w = 80 },
+	{ title = L.COL_KILLS, w = 64 }, { title = L.COL_DEATHS, w = 64 }, { title = L.COL_COORDS, w = 100 },
 	{ title = L.COL_WHEN, w = 140 },
 }
 
@@ -287,7 +350,7 @@ TABS.h = {
 		if Main.historyMode == "hotspots" then
 			local coords = (item.lastX and item.lastY) and Fmt.Coords(item.lastX, item.lastY):gsub("^%s+", "") or grey("–")
 			return {
-				Fmt.Color(Fmt.GOLD, item.zone or L.UNKNOWN), tostring(item.total or 0),
+				Fmt.Color(Fmt.GOLD, item.zone or L.UNKNOWN), "",
 				tostring(item.sightings or 0), tostring(item.kills or 0), tostring(item.deaths or 0),
 				coords, Fmt.Ago(item.lastAt),
 			}
@@ -310,6 +373,19 @@ TABS.h = {
 			(item.honor or 0) > 0 and Fmt.Color(Fmt.GOLD, tostring(item.honor)) or grey("0"),
 			Fmt.Ago(item.t),
 		}
+	end,
+	meter = function(item, allItems)
+		if Main.historyMode ~= "hotspots" then return nil end
+		local peak = (allItems and allItems[1] and allItems[1].score) or 1
+		local score = item.score or 0
+		local ratio = math.max(0.08, math.min(1, score / math.max(1, peak)))
+		local color = { 0.85, 0.58, 0.22 }
+		if ratio >= 0.75 then
+			color = { 0.90, 0.28, 0.24 }
+		elseif ratio >= 0.45 then
+			color = { 0.96, 0.48, 0.20 }
+		end
+		return { col = 2, value = score, max = math.max(1, peak), color = color, text = tostring(item.total or 0) }
 	end,
 	notice = function()
 		if Main.historyMode == "hotspots" then
@@ -338,8 +414,8 @@ TABS.h = {
 -- War Ledger (Forever PvP Progression & Vendor Wishlist) -------------------
 
 local LEDGER_OVERVIEW_COLS = {
-	{ title = L.LEDGER_COL_CATEGORY, w = 120 }, { title = L.LEDGER_COL_TRACK, w = 280 },
-	{ title = L.LEDGER_COL_PROGRESS, w = 200 }, { title = L.LEDGER_COL_NOTE, w = 240 },
+	{ title = L.LEDGER_COL_CATEGORY, w = 115 }, { title = L.LEDGER_COL_TRACK, w = 260 },
+	{ title = L.LEDGER_COL_PROGRESS, w = 265 }, { title = L.LEDGER_COL_NOTE, w = 210 },
 }
 
 local LEDGER_WISH_COLS = {
@@ -386,12 +462,17 @@ TABS.l = {
 		rows[#rows + 1] = {
 			key = "honor", cat = "Currency", track = "Honor Points",
 			prog = snap.honor .. " / " .. snap.honorCap .. " (" .. hPct .. "%)",
+			val = snap.honor, max = snap.honorCap,
+			color = hPct >= 95 and { 0.88, 0.26, 0.24 } or (hPct >= 85 and { 0.94, 0.62, 0.20 } or W.C.gold),
 			note = hPct >= 95 and Fmt.Color(Fmt.RED, "Near cap!")
 				or (hPct >= 85 and Fmt.Color(Fmt.AMBER, "Spend soon") or grey("Cap " .. snap.honorCap)),
 		}
 		rows[#rows + 1] = {
 			key = "rank", cat = "Rank", track = "Forever PvP Rank",
 			prog = "Rank " .. tostring(snap.rank or 0) .. (snap.rankPoints > 0 and (" · " .. snap.rankPoints .. " pts") or ""),
+			val = snap.rankCap > 0 and snap.rankPoints or (snap.rank or 0),
+			max = snap.rankCap > 0 and snap.rankCap or 14,
+			color = { 0.78, 0.56, 0.24 },
 			note = snap.rankCap > 0 and ("Cap " .. snap.rankCap) or grey("1–14"),
 		}
 		if snap.legacyPoints ~= nil then
@@ -405,6 +486,9 @@ TABS.l = {
 			rows[#rows + 1] = {
 				key = "mark:" .. m.key, cat = "BG Marks", track = m.label,
 				prog = m.count .. " / " .. m.cap,
+				val = m.count, max = m.cap,
+				color = m.count >= m.cap and { 0.88, 0.26, 0.24 }
+					or (m.count >= m.cap - 2 and { 0.94, 0.62, 0.20 } or { 0.30, 0.58, 0.86 }),
 				note = m.count >= m.cap and Fmt.Color(Fmt.RED, "Capped")
 					or (m.count >= m.cap - 2 and Fmt.Color(Fmt.AMBER, "Near cap") or ""),
 			}
@@ -414,6 +498,8 @@ TABS.l = {
 			rows[#rows + 1] = {
 				key = "rep:" .. r.name, cat = "Reputation", track = r.name,
 				prog = r.standing .. (not r.exalted and (" · " .. r.value .. " / " .. r.max) or ""),
+				val = r.exalted and 1 or r.value, max = r.exalted and 1 or r.max,
+				color = r.exalted and { 0.42, 0.84, 0.52 } or { 0.26, 0.66, 0.48 },
 				note = r.exalted and Fmt.Color(GREEN, "Exalted") or "",
 			}
 		end
@@ -431,7 +517,11 @@ TABS.l = {
 			end
 			return { item.link or item.name or "", formatItemCost(item), status }
 		end
-		return { grey(item.cat), item.track, item.prog, item.note or "" }
+		return { grey(item.cat), item.track, item.val ~= nil and "" or item.prog, item.note or "" }
+	end,
+	meter = function(item)
+		if Main.ledgerMode == "wish" or item.val == nil or not item.max or item.max <= 0 then return nil end
+		return { col = 3, value = item.val, max = item.max, color = item.color or W.C.gold, text = item.prog }
 	end,
 	notice = function()
 		if not ns.Ledger then return "" end
@@ -467,6 +557,7 @@ TABS.a = {
 	},
 	items = function(s)
 		local st = ns.Progress:Stats() or { earned = {} }
+		local d = ns.Progress:Derived(st)
 		local members = s.store:Members()
 		local out = {}
 		for i, a in ipairs(ns.Achievements) do
@@ -474,7 +565,15 @@ TABS.a = {
 			for j = 1, #members do
 				if members[j].akey ~= s.meKey and ns.Progress.Has(members[j].ach, i) then others = others + 1 end
 			end
-			out[i] = { key = i, a = a, earned = st.earned[i], others = others }
+			local cur, goal = 0, 1
+			if a.progress then
+				local ok, c, g = pcall(a.progress, st, d)
+				if ok and c and g then cur, goal = c, g end
+			elseif st.earned[i] then
+				cur, goal = 1, 1
+			end
+			if st.earned[i] then cur = goal end
+			out[i] = { key = i, a = a, earned = st.earned[i], others = others, cur = cur, goal = goal }
 		end
 		return out
 	end,
@@ -537,7 +636,7 @@ TABS.u = {
 }
 
 ---------------------------------------------------------------------------
--- Row tooltips
+-- Tooltips
 ---------------------------------------------------------------------------
 
 local function tipSubject(subject)
@@ -573,7 +672,7 @@ local function tipSubject(subject)
 	end
 end
 
-local function tipBounty(view)
+local function tipBounty(view, posterHint)
 	local rec = view.rec
 	GameTooltip:AddLine(bountyTarget(rec))
 	GameTooltip:AddLine(L.BOUNTY_WORTH:format(rec.points), 0.94, 0.78, 0.37)
@@ -594,6 +693,10 @@ local function tipBounty(view)
 			local c = view.claims[i]
 			GameTooltip:AddDoubleLine(Names.Display(c.author), L.CLAIMS_N:format(c.count), 1, 1, 1, 0.79, 0.78, 0.74)
 		end
+	end
+	if posterHint then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(L.POSTER_DBLCLICK_HINT, 0.66, 0.65, 0.61, true)
 	end
 end
 
@@ -666,6 +769,9 @@ end
 local function tipAchievement(item)
 	GameTooltip:AddLine(item.a.name, 0.94, 0.78, 0.37)
 	GameTooltip:AddLine(item.a.desc, 1, 1, 1, true)
+	if item.goal and item.goal > 1 and not item.earned then
+		GameTooltip:AddLine(("%d / %d"):format(item.cur or 0, item.goal), 0.79, 0.78, 0.74)
+	end
 	local s = ns.session
 	if not s then return end
 	local who = {}
@@ -700,7 +806,7 @@ local function showRowTooltip(row)
 	elseif tab == "r" or tab == "g" then
 		tipSubject(item)
 	elseif tab == "b" then
-		tipBounty(item)
+		tipBounty(item, true)
 	elseif tab == "m" then
 		tipMember(item)
 	elseif tab == "h" then
@@ -722,7 +828,7 @@ local function showRowTooltip(row)
 end
 
 ---------------------------------------------------------------------------
--- Construction
+-- Sub-views: Table Row, Poster Board, Medal Wall, Target Dossier, Rank Bar
 ---------------------------------------------------------------------------
 
 local function createRow(parent, index)
@@ -741,6 +847,19 @@ local function createRow(parent, index)
 		cell:SetWordWrap(false)
 		row.cells[c] = cell
 	end
+
+	-- Inline visual bar for War Ledger progress and Hotspots heat
+	local meter = CreateFrame("StatusBar", nil, row, "BackdropTemplate")
+	meter:SetHeight(14)
+	W.Skin(meter, W.C.well, W.C.edge)
+	meter:SetStatusBarTexture(W.FLAT)
+	meter:SetMinMaxValues(0, 1)
+	meter:EnableMouse(false)
+	meter.text = W.CapsFont(meter:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), 10)
+	meter.text:SetPoint("CENTER", 0, 0)
+	meter:Hide()
+	row.meter = meter
+
 	row:SetScript("OnEnter", function(self)
 		self.hover = true
 		Main:PaintRow(self)
@@ -754,13 +873,15 @@ local function createRow(parent, index)
 	row:SetScript("OnClick", function(self)
 		local key = self.item and self.item.key
 		Main.selected = (Main.selected ~= key) and key or nil
-		Main:Render()
-		Main:UpdateActions()
+		Main:Refresh()
 	end)
 	row:SetScript("OnDoubleClick", function(self)
 		local item = self.item
 		if not item then return end
-		if Main.tab == "h" and Main.historyMode == "bg" and ns.MatchDialog then
+		if Main.tab == "b" and WantedPoster then
+			Main.selected = item.key
+			WantedPoster:Open(item)
+		elseif Main.tab == "h" and Main.historyMode == "bg" and ns.MatchDialog then
 			Main.selected = item.key
 			ns.MatchDialog:Open(item)
 		elseif Main.tab == "l" and Main.ledgerMode == "wish" and item.id and ns.Ledger then
@@ -770,6 +891,291 @@ local function createRow(parent, index)
 	end)
 	return row
 end
+
+local function createPosterBoard(parent)
+	local board = CreateFrame("Frame", nil, parent)
+	board:SetPoint("TOPLEFT", PAD, -104)
+	board:SetPoint("TOPRIGHT", -PAD, -104)
+	board:SetHeight(342)
+	board:EnableMouseWheel(true)
+	board:Hide()
+
+	board.cards = {}
+	local cardW, cardH, gap = 228, 336, 13
+	for i = 1, POSTERS_PER_PAGE do
+		local card = WantedPoster.CreateCard(board, cardW, cardH)
+		card:SetPoint("TOPLEFT", (i - 1) * (cardW + gap), 0)
+		card:SetScript("OnEnter", function(self)
+			self.hover = true
+			self:Paint(self.item and self.item.key == Main.selected)
+			if self.item then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				tipBounty(self.item, true)
+				GameTooltip:Show()
+			end
+		end)
+		card:SetScript("OnLeave", function(self)
+			self.hover = false
+			self:Paint(self.item and self.item.key == Main.selected)
+			GameTooltip:Hide()
+		end)
+		card:SetScript("OnClick", function(self, btn)
+			if not self.item then return end
+			if btn == "RightButton" then
+				Main.selected = self.item.key
+				WantedPoster:Open(self.item)
+				Main:Render()
+				Main:UpdateActions()
+				return
+			end
+			local key = self.item.key
+			Main.selected = (Main.selected ~= key) and key or nil
+			Main:Render()
+			Main:UpdateActions()
+		end)
+		card:SetScript("OnDoubleClick", function(self)
+			if not self.item then return end
+			Main.selected = self.item.key
+			WantedPoster:Open(self.item)
+			Main:Render()
+			Main:UpdateActions()
+		end)
+		card:Hide()
+		board.cards[i] = card
+	end
+
+	board:SetScript("OnMouseWheel", function(_, delta)
+		local pages = math.max(1, math.ceil(#Main.items / POSTERS_PER_PAGE))
+		local nextPage = math.max(1, math.min(pages, Main.posterPage - delta))
+		if nextPage ~= Main.posterPage then
+			Main.posterPage = nextPage
+			Main:Render()
+		end
+	end)
+	return board
+end
+
+local function createMedalCard(parent, w, h)
+	local c = CreateFrame("Button", nil, parent, "BackdropTemplate")
+	c:SetSize(w, h)
+	W.Skin(c, W.C.well, W.C.edge)
+
+	local crest = CreateFrame("Frame", nil, c)
+	crest:SetSize(44, 44)
+	crest:SetPoint("LEFT", 10, 0)
+	crest.back = W.Glyph(crest, "disc", 40, W.C.panel, "BACKGROUND")
+	crest.back:SetPoint("CENTER")
+	crest.icon = crest:CreateTexture(nil, "ARTWORK")
+	crest.icon:SetSize(22, 22)
+	crest.icon:SetPoint("CENTER")
+	crest.ring = W.Glyph(crest, "ring", 44, nil, "OVERLAY")
+	crest.ring:SetPoint("CENTER")
+	c.crest = crest
+
+	c.meta = W.CapsFont(W.Label(c, "GameFontDisableSmall"), 9)
+	c.meta:SetPoint("TOPRIGHT", -8, -8)
+	c.meta:SetJustifyH("RIGHT")
+
+	c.title = W.CapsFont(W.Label(c, "GameFontHighlightSmall"), 12)
+	c.title:SetPoint("TOPLEFT", crest, "TOPRIGHT", 10, -2)
+	c.title:SetPoint("RIGHT", c.meta, "LEFT", -6, 0)
+	c.title:SetWordWrap(false)
+
+	c.desc = W.Label(c, "GameFontDisableSmall")
+	c.desc:SetPoint("TOPLEFT", crest, "TOPRIGHT", 10, -18)
+	c.desc:SetPoint("RIGHT", c, "RIGHT", -8, 0)
+	c.desc:SetHeight(24)
+	c.desc:SetWordWrap(true)
+	if c.desc.SetMaxLines then c.desc:SetMaxLines(2) end
+
+	local bar = CreateFrame("StatusBar", nil, c, "BackdropTemplate")
+	bar:SetPoint("BOTTOMLEFT", crest, "BOTTOMRIGHT", 10, 2)
+	bar:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -8, 2)
+	bar:SetHeight(12)
+	W.Skin(bar, { 0.02, 0.024, 0.03 }, W.C.edge)
+	bar:SetStatusBarTexture(W.FLAT)
+	bar:SetMinMaxValues(0, 1)
+	bar.text = W.CapsFont(bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), 9)
+	bar.text:SetPoint("CENTER", 0, 0)
+	c.bar = bar
+
+	c:SetScript("OnEnter", function(self)
+		self.hover = true
+		self:SetBackdropBorderColor(W.C.gold[1], W.C.gold[2], W.C.gold[3], 1)
+		if self.item then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			tipAchievement(self.item)
+			GameTooltip:Show()
+		end
+	end)
+	c:SetScript("OnLeave", function(self)
+		self.hover = false
+		local earned = self.item and self.item.earned ~= nil
+		local bc = earned and W.C.gold or W.C.edge
+		self:SetBackdropBorderColor(bc[1], bc[2], bc[3], 1)
+		GameTooltip:Hide()
+	end)
+	return c
+end
+
+local function createMedalWall(parent, slider)
+	local wall = CreateFrame("Frame", nil, parent)
+	wall:SetPoint("TOPLEFT", PAD, -104)
+	wall:SetPoint("TOPRIGHT", -(PAD + 18), -104)
+	wall:SetHeight(344)
+	wall:EnableMouseWheel(true)
+	wall:Hide()
+
+	wall.cards = {}
+	local w, h, gx, gy = 304, 80, 11, 8
+	for r = 1, MEDAL_ROWS do
+		for col = 1, MEDAL_COLS do
+			local idx = (r - 1) * MEDAL_COLS + col
+			local card = createMedalCard(wall, w, h)
+			card:SetPoint("TOPLEFT", (col - 1) * (w + gx), -(r - 1) * (h + gy))
+			card:Hide()
+			wall.cards[idx] = card
+		end
+	end
+
+	wall:SetScript("OnMouseWheel", function(_, delta)
+		local low, high = slider:GetMinMaxValues()
+		slider:SetValue(math.max(low, math.min(high, slider:GetValue() - delta)))
+	end)
+	return wall
+end
+
+local function createDossierPanel(parent)
+	local d = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	d:SetSize(DOSSIER_W, 350)
+	d:SetPoint("TOPRIGHT", -PAD, -102)
+	W.Skin(d, W.C.well, W.C.steel)
+	W.Brackets(d, W.C.gold, 10)
+	d:Hide()
+
+	d.heading = W.Caption(d, L.DOSSIER_TITLE)
+	d.heading:SetPoint("TOPLEFT", 10, -8)
+
+	local close = W.Button(d, "X", 20, 18)
+	close:SetPoint("TOPRIGHT", -6, -5)
+	close:SetScript("OnClick", function()
+		Main.selected = nil
+		Main:Refresh()
+	end)
+
+	d.portrait = Portraits.Create2D(d, 68, 76, { small = true })
+	d.portrait:SetPoint("TOPLEFT", 10, -26)
+
+	d.name = W.CapsFont(W.Label(d, "GameFontHighlight"), 14)
+	d.name:SetPoint("TOPLEFT", d.portrait, "TOPRIGHT", 8, -2)
+	d.name:SetPoint("RIGHT", d, "RIGHT", -10, 0)
+	d.name:SetWordWrap(false)
+
+	d.desc = W.Label(d, "GameFontHighlightSmall")
+	d.desc:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -4)
+	d.desc:SetPoint("RIGHT", d, "RIGHT", -10, 0)
+	d.desc:SetWordWrap(false)
+
+	d.guild = W.Label(d, "GameFontHighlightSmall")
+	d.guild:SetPoint("TOPLEFT", d.desc, "BOTTOMLEFT", 0, -3)
+	d.guild:SetPoint("RIGHT", d, "RIGHT", -10, 0)
+	d.guild:SetWordWrap(false)
+
+	local tag = CreateFrame("Frame", nil, d, "BackdropTemplate")
+	tag:SetSize(74, 16)
+	tag:SetPoint("TOPLEFT", d.guild, "BOTTOMLEFT", 0, -6)
+	tag.text = W.CapsFont(tag:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), 9)
+	tag.text:SetPoint("CENTER", 0, 0)
+	tag:Hide()
+	d.tag = tag
+
+	-- Guild vs Target W-L tug-of-war bar
+	local recBox = CreateFrame("Frame", nil, d, "BackdropTemplate")
+	recBox:SetPoint("TOPLEFT", 10, -110)
+	recBox:SetPoint("TOPRIGHT", -10, -110)
+	recBox:SetHeight(48)
+	W.Skin(recBox, W.C.panel, W.C.edge)
+	recBox.guildLbl = W.Label(recBox, "GameFontHighlightSmall")
+	recBox.guildLbl:SetPoint("TOPLEFT", 8, -6)
+	recBox.mineLbl = W.Label(recBox, "GameFontDisableSmall")
+	recBox.mineLbl:SetPoint("TOPRIGHT", -8, -6)
+	recBox.mineLbl:SetJustifyH("RIGHT")
+	recBox.lost = recBox:CreateTexture(nil, "ARTWORK")
+	recBox.lost:SetTexture(W.FLAT)
+	recBox.lost:SetVertexColor(0.86, 0.28, 0.28, 1)
+	recBox.lost:SetPoint("BOTTOMLEFT", 8, 10)
+	recBox.lost:SetPoint("BOTTOMRIGHT", -8, 10)
+	recBox.lost:SetHeight(6)
+	recBox.won = recBox:CreateTexture(nil, "OVERLAY")
+	recBox.won:SetTexture(W.FLAT)
+	recBox.won:SetVertexColor(0.46, 0.84, 0.54, 1)
+	recBox.won:SetHeight(6)
+	recBox.won:SetPoint("LEFT", recBox.lost, "LEFT", 0, 0)
+	d.recBox = recBox
+
+	-- Active contract callout (optional)
+	local cBox = CreateFrame("Frame", nil, d, "BackdropTemplate")
+	cBox:SetPoint("TOPLEFT", 10, -166)
+	cBox:SetPoint("TOPRIGHT", -10, -166)
+	cBox:SetHeight(38)
+	W.Skin(cBox, { 0.11, 0.09, 0.04 }, { 0.62, 0.49, 0.22 })
+	cBox.label = W.CapsFont(W.Label(cBox, "GameFontNormalSmall", L.DOSSIER_CONTRACT), 9)
+	cBox.label:SetPoint("TOPLEFT", 8, -5)
+	cBox.label:SetTextColor(W.C.gold[1], W.C.gold[2], W.C.gold[3])
+	cBox.val = W.Label(cBox, "GameFontHighlightSmall")
+	cBox.val:SetPoint("BOTTOMLEFT", 8, 6)
+	cBox.val:SetPoint("RIGHT", -78, 0)
+	cBox.val:SetWordWrap(false)
+	cBox.btn = W.Button(cBox, L.DOSSIER_VIEW_POSTER, 72, 22)
+	cBox.btn:SetPoint("RIGHT", -6, 0)
+	cBox.btn:SetSelected(true)
+	cBox.btn:SetScript("OnClick", function()
+		if d.bountyView and WantedPoster then WantedPoster:Open(d.bountyView) end
+	end)
+	cBox:Hide()
+	d.contractBox = cBox
+
+	d.intelHead = W.Caption(d, L.DOSSIER_INTEL)
+	d.intelHead:SetPoint("TOPLEFT", 10, -212)
+
+	d.intel = W.Label(d, "GameFontHighlightSmall")
+	d.intel:SetPoint("TOPLEFT", d.intelHead, "BOTTOMLEFT", 0, -4)
+	d.intel:SetPoint("RIGHT", d, "RIGHT", -10, 0)
+	d.intel:SetJustifyV("TOP")
+	d.intel:SetWordWrap(true)
+
+	d.seen = W.Label(d, "GameFontDisableSmall")
+	d.seen:SetPoint("BOTTOMLEFT", 10, 10)
+	d.seen:SetPoint("BOTTOMRIGHT", -10, 10)
+	d.seen:SetWordWrap(true)
+	d.intel:SetPoint("BOTTOM", d.seen, "TOP", 0, 8)
+	return d
+end
+
+local function createRankHeader(parent)
+	local r = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	r:SetPoint("TOPLEFT", PAD, -100)
+	r:SetPoint("TOPRIGHT", -PAD, -100)
+	r:SetHeight(24)
+	W.Skin(r, W.C.well, W.C.edge)
+
+	local bar = CreateFrame("StatusBar", nil, r)
+	bar:SetPoint("TOPLEFT", 2, -2)
+	bar:SetPoint("BOTTOMRIGHT", -2, 2)
+	bar:SetStatusBarTexture(W.FLAT)
+	bar:SetStatusBarColor(W.C.gold[1] * 0.65, W.C.gold[2] * 0.65, W.C.gold[3] * 0.65, 1)
+	bar:SetMinMaxValues(0, 1)
+	r.bar = bar
+
+	r.text = W.CapsFont(bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), 11)
+	r.text:SetPoint("CENTER", 0, 0)
+	r:Hide()
+	return r
+end
+
+---------------------------------------------------------------------------
+-- Construction
+---------------------------------------------------------------------------
 
 function Main:Build()
 	local f = W.Panel(UIParent, "BusinessMeetingMainFrame")
@@ -829,14 +1235,59 @@ function Main:Build()
 	f.search:SetPoint("RIGHT", f.add, "LEFT", -10, 0)
 	f.search:SetScript("OnTextChanged", function()
 		Main.offset = 0
+		Main.posterPage = 1
 		Main:Refresh()
 	end)
 	local searchLabel = W.Caption(f, L.SEARCH)
 	searchLabel:SetPoint("RIGHT", f.search, "LEFT", -6, 0)
 
+	-- Notice + right-side view/style/paging controls
+	f.viewBtn = W.Button(f, L.POSTER_VIEW_LIST, 72, 20)
+	f.viewBtn:SetPoint("TOPRIGHT", -PAD, -79)
+	f.viewBtn:SetScript("OnClick", function() Main:ToggleView() end)
+	f.viewBtn:Hide()
+
+	f.styleBtn = W.Button(f, L.POSTER_STYLE_NOIR, 78, 20)
+	f.styleBtn:SetPoint("RIGHT", f.viewBtn, "LEFT", -4, 0)
+	f.styleBtn:SetScript("OnClick", function()
+		ns.settings.posterStyle = (WantedPoster.CurrentStyle() == "parchment") and "noir" or "parchment"
+		Main:Render()
+		if WantedPoster.frame and WantedPoster.frame:IsShown() then WantedPoster:Render() end
+	end)
+	f.styleBtn:Hide()
+
+	f.pageNext = W.Button(f, ">", 22, 20)
+	f.pageNext:SetPoint("RIGHT", f.styleBtn, "LEFT", -8, 0)
+	f.pageNext:SetScript("OnClick", function()
+		local pages = math.max(1, math.ceil(#Main.items / POSTERS_PER_PAGE))
+		if Main.posterPage < pages then
+			Main.posterPage = Main.posterPage + 1
+			Main:Render()
+		end
+	end)
+	f.pageNext:Hide()
+
+	f.pageText = W.CapsFont(W.Label(f, "GameFontDisableSmall"), 10)
+	f.pageText:SetPoint("RIGHT", f.pageNext, "LEFT", -4, 0)
+	f.pageText:SetJustifyH("CENTER")
+	f.pageText:Hide()
+
+	f.pagePrev = W.Button(f, "<", 22, 20)
+	f.pagePrev:SetPoint("RIGHT", f.pageText, "LEFT", -4, 0)
+	f.pagePrev:SetScript("OnClick", function()
+		if Main.posterPage > 1 then
+			Main.posterPage = Main.posterPage - 1
+			Main:Render()
+		end
+	end)
+	f.pagePrev:Hide()
+
 	f.notice = W.Label(f, "GameFontDisableSmall")
 	f.notice:SetPoint("TOPLEFT", PAD, -82)
 	f.notice:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+
+	-- Ranks progress header bar
+	f.rankBar = createRankHeader(f)
 
 	-- Column headers
 	f.heads = {}
@@ -855,9 +1306,6 @@ function Main:Build()
 	for i = 1, ROWS do
 		f.rows[i] = createRow(list, i)
 	end
-	f.empty = W.Label(list, "GameFontDisable")
-	f.empty:SetPoint("CENTER")
-	f.empty:SetJustifyH("CENTER")
 
 	local slider = CreateFrame("Slider", nil, f, "BackdropTemplate")
 	f.slider = slider
@@ -884,6 +1332,15 @@ function Main:Build()
 		slider:SetValue(math.max(low, math.min(high, slider:GetValue() - delta * 3)))
 	end)
 
+	-- Visual sub-views
+	f.posterBoard = createPosterBoard(f)
+	f.medalWall = createMedalWall(f, slider)
+	f.dossier = createDossierPanel(f)
+
+	f.empty = W.Label(f, "GameFontDisable")
+	f.empty:SetPoint("CENTER", 0, -24)
+	f.empty:SetJustifyH("CENTER")
+
 	-- Actions on the selected row
 	f.removeMine = W.Button(f, L.REMOVE_MINE, 150, 26)
 	f.removeMine:SetPoint("BOTTOMLEFT", PAD, 34)
@@ -897,6 +1354,11 @@ function Main:Build()
 	f.removeAll = W.Button(f, L.REMOVE_ALL, 210, 26, "danger")
 	f.removeAll:SetPoint("LEFT", f.bounty, "RIGHT", 6, 0)
 	f.removeAll:SetScript("OnClick", function() Main:OnRemoveAll() end)
+
+	f.inspectPoster = W.Button(f, L.POSTER_INSPECT, 134, 26)
+	f.inspectPoster:SetPoint("BOTTOMRIGHT", -PAD, 34)
+	f.inspectPoster:SetScript("OnClick", function() Main:OnInspectPoster() end)
+	f.inspectPoster:Hide()
 
 	-- Footer
 	local foot = f:CreateTexture(nil, "ARTWORK")
@@ -930,15 +1392,158 @@ function Main:Build()
 end
 
 ---------------------------------------------------------------------------
--- State
+-- State & layout
 ---------------------------------------------------------------------------
 
 function Main:SetTab(tab)
 	if self.tab == tab or not TABS[tab] then return end
 	self.tab = tab
 	self.offset = 0
+	self.posterPage = 1
 	self.selected = nil
 	self:Refresh()
+end
+
+function Main:ToggleView()
+	if self.tab == "b" then
+		ns.settings.bountyView = isPosterBoard() and "list" or "board"
+		self.offset = 0
+		self.posterPage = 1
+		self:Refresh()
+	elseif self.tab == "a" then
+		ns.settings.medalsView = isMedalWall() and "list" or "wall"
+		self.offset = 0
+		self:Refresh()
+	end
+end
+
+function Main:UpdateRankBar()
+	local f = self.frame
+	if not (f and f.rankBar) then return end
+	if self.tab ~= "m" or not ns.Progress then
+		f.rankBar:Hide()
+		return
+	end
+	local st = ns.Progress:Stats()
+	if not st then
+		f.rankBar:Hide()
+		return
+	end
+	local total = ns.Progress.TotalKills(st)
+	local rank, nextTier = ns.Progress:MyRank()
+	local curBase = rank and rank.kills or 0
+	if nextTier then
+		local span = math.max(1, nextTier.kills - curBase)
+		local prog = math.max(0, total - curBase)
+		f.rankBar.bar:SetMinMaxValues(0, span)
+		f.rankBar.bar:SetValue(math.min(span, prog))
+		f.rankBar.text:SetText(W.Caps(L.RANK_PROGRESS_NEXT:format(
+			rank and rank.title or L.UNRANKED, nextTier.title, total, nextTier.kills, nextTier.kills - total)))
+	else
+		f.rankBar.bar:SetMinMaxValues(0, 1)
+		f.rankBar.bar:SetValue(1)
+		f.rankBar.text:SetText(W.Caps(L.RANK_PROGRESS_MAX:format(total)))
+	end
+	f.rankBar:Show()
+end
+
+function Main:UpdateDossier()
+	local f = self.frame
+	if not (f and f.dossier) then return end
+	if not showDossierDrawer() then
+		f.dossier:Hide()
+		return
+	end
+	local s = ns.session
+	local subject = s.store:Player(self.selected)
+	if not subject then
+		f.dossier:Hide()
+		return
+	end
+	local d = f.dossier
+	local info = ns.Dossier and ns.Dossier:Resolve(subject.key, subject.name, "p") or {}
+	local facts = subject.facts or {}
+	local merged = {
+		scope = "p",
+		name = subject.name,
+		class = facts.class or info.class,
+		race = facts.race or info.race,
+		sex = info.sex,
+		level = facts.level or info.level,
+		guild = facts.guild or info.guild,
+		faction = info.faction,
+	}
+	d.portrait:Set(merged, "noir")
+
+	local cr, cg, cb = Portraits.ClassRGB(merged.class)
+	d.name:SetText(W.NameCaps(Names.Display(subject.name)))
+	if cr then d.name:SetTextColor(cr, cg, cb) else d.name:SetTextColor(W.C.text[1], W.C.text[2], W.C.text[3]) end
+
+	local desc = Fmt.Describe(merged)
+	d.desc:SetText(desc ~= "" and desc or grey(L.UNKNOWN))
+	if merged.guild then
+		d.guild:SetText(Fmt.Color(Fmt.AMBER, "<" .. merged.guild .. ">"))
+	else
+		d.guild:SetText(grey(L.NO_GUILD))
+	end
+
+	-- Nemesis / Prey rivalry tag
+	local mk, md = info.myKills or 0, info.myDeaths or 0
+	if md >= 2 and md > mk then
+		W.Skin(d.tag, { 0.48, 0.08, 0.09 }, { 0.94, 0.30, 0.30 })
+		d.tag.text:SetText(L.DOSSIER_NEMESIS)
+		d.tag.text:SetTextColor(1, 0.88, 0.88)
+		d.tag:Show()
+	elseif mk >= 3 and mk > md then
+		W.Skin(d.tag, { 0.10, 0.32, 0.16 }, { 0.48, 0.85, 0.56 })
+		d.tag.text:SetText(L.DOSSIER_PREY)
+		d.tag.text:SetTextColor(0.86, 1, 0.88)
+		d.tag:Show()
+	else
+		d.tag:Hide()
+	end
+
+	-- W-L record box + tug-of-war bar
+	local gk, gd = subject.kills or 0, subject.deaths or 0
+	d.recBox.guildLbl:SetText(L.DOSSIER_GUILD_REC .. ": " .. Fmt.Score(gk, gd))
+	d.recBox.mineLbl:SetText(L.TILE_YOU .. ": " .. Fmt.Score(mk, md))
+	local total = gk + gd
+	local trackW = DOSSIER_W - 36
+	d.recBox.lost:SetShown(total > 0)
+	d.recBox.won:SetShown(gk > 0)
+	if gk > 0 and total > 0 then d.recBox.won:SetWidth(math.max(2, trackW * gk / total)) end
+
+	-- Active contract on this player?
+	local pts, cnt, bList, gold, silver = ns.Bounties:Worth(bountyInfo(subject), subject.key)
+	d.bountyView = (cnt and cnt > 0 and bList and bList[1]) or nil
+	if d.bountyView then
+		local money = ((gold or 0) > 0 or (silver or 0) > 0) and (Fmt.MoneyCompact(gold, silver, 11) .. " · ") or ""
+		d.contractBox.val:SetText(money .. Fmt.Color(Fmt.GOLD, L.TILE_POINTS:format(pts)))
+		d.contractBox:Show()
+		d.intelHead:ClearAllPoints()
+		d.intelHead:SetPoint("TOPLEFT", 10, -212)
+	else
+		d.contractBox:Hide()
+		d.intelHead:ClearAllPoints()
+		d.intelHead:SetPoint("TOPLEFT", 10, -166)
+	end
+
+	local lines = {}
+	for i = 1, math.min(#subject.reports, 3) do
+		local r = subject.reports[i]
+		local q = r.reason ~= "" and ("“" .. r.reason .. "” ") or ""
+		lines[#lines + 1] = q .. grey("— " .. Names.Display(r.author))
+	end
+	d.intel:SetText(table.concat(lines, "\n"))
+
+	local seen = subject.seen
+	if seen then
+		local z = Fmt.Zone(seen.map)
+		d.seen:SetText(L.TIP_SEEN:format(Fmt.Ago(seen.at), (z and (" · " .. z) or "") .. Fmt.Coords(seen.x, seen.y)))
+	else
+		d.seen:SetText(grey(L.NOT_SEEN))
+	end
+	d:Show()
 end
 
 --- Rebuild the visible list from the store.
@@ -963,11 +1568,67 @@ function Main:Refresh()
 	self.items = items
 	self.query = query
 
-	local last = math.max(0, #items - ROWS)
+	local posterMode = isPosterBoard()
+	local medalWallMode = isMedalWall()
+	local rankMode = self.tab == "m"
+	local dossierOpen = showDossierDrawer()
+
+	-- Configure view toggles & notice width
+	f.viewBtn:SetShown(self.tab == "b" or self.tab == "a")
+	f.styleBtn:SetShown(posterMode)
+	if self.tab == "b" then
+		f.viewBtn:SetLabel(posterMode and L.POSTER_VIEW_LIST or L.POSTER_VIEW_BOARD)
+		f.styleBtn:SetLabel(WantedPoster.CurrentStyle() == "parchment" and L.POSTER_STYLE_NOIR or L.POSTER_STYLE_PARCHMENT)
+	elseif self.tab == "a" then
+		f.viewBtn:SetLabel(medalWallMode and L.MEDALS_VIEW_LIST or L.MEDALS_VIEW_WALL)
+	end
+
+	f.notice:ClearAllPoints()
+	f.notice:SetPoint("TOPLEFT", PAD, -82)
+	if posterMode then
+		local multiPage = math.ceil(#items / POSTERS_PER_PAGE) > 1
+		f.notice:SetPoint("RIGHT", multiPage and f.pagePrev or f.styleBtn, "LEFT", -8, 0)
+	elseif self.tab == "b" or self.tab == "a" then
+		f.notice:SetPoint("RIGHT", f.viewBtn, "LEFT", -8, 0)
+	else
+		f.notice:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+	end
+
+	-- Position list & slider cleanly depending on active sub-view
+	local visibleRows = rankMode and (ROWS - 1) or ROWS
+	local listTop = rankMode and (LIST_TOP + 26) or LIST_TOP
+	local rightInset = dossierOpen and (PAD + DOSSIER_W + 10) or PAD
+
+	f.list:ClearAllPoints()
+	f.list:SetPoint("TOPLEFT", PAD, -listTop)
+	f.list:SetPoint("TOPRIGHT", -(rightInset + 18), -listTop)
+	f.list:SetHeight(visibleRows * ROW_H)
+
+	f.slider:ClearAllPoints()
+	if medalWallMode then
+		f.slider:SetPoint("TOPRIGHT", -PAD, -104)
+		f.slider:SetHeight(344)
+	else
+		f.slider:SetPoint("TOPRIGHT", -rightInset, -listTop)
+		f.slider:SetHeight(visibleRows * ROW_H)
+	end
+
+	local last
+	if posterMode then
+		local pages = math.max(1, math.ceil(#items / POSTERS_PER_PAGE))
+		if self.posterPage > pages then self.posterPage = pages end
+		if self.posterPage < 1 then self.posterPage = 1 end
+		last = 0
+	elseif medalWallMode then
+		local totalRows = math.ceil(#items / MEDAL_COLS)
+		last = math.max(0, totalRows - MEDAL_ROWS)
+	else
+		last = math.max(0, #items - visibleRows)
+	end
 	if self.offset > last then self.offset = last end
 	f.slider:SetMinMaxValues(0, last)
 	f.slider:SetValue(self.offset)
-	f.slider:SetShown(last > 0)
+	f.slider:SetShown(not posterMode and last > 0)
 
 	for key, b in pairs(f.tabs) do b:SetSelected(key == self.tab) end
 	local scopeText = ""
@@ -984,12 +1645,13 @@ function Main:Refresh()
 	f.notice:SetText(notice or "")
 
 	local columns = type(tab.columns) == "function" and tab.columns() or tab.columns
+	local showTable = not posterMode and not medalWallMode
 	local x = 0
 	for c = 1, MAX_COLS do
 		local head, col = f.heads[c], columns[c]
 		head:ClearAllPoints()
-		if col then
-			head:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + x + 4, -(LIST_TOP - 16))
+		if showTable and col then
+			head:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + x + 4, -(listTop - 16))
 			head:SetText(W.Caps(col.title))
 			head:Show()
 			x = x + col.w
@@ -998,6 +1660,8 @@ function Main:Refresh()
 		end
 	end
 
+	self:UpdateRankBar()
+	self:UpdateDossier()
 	self:Render()
 	self:UpdateStatus()
 	self:UpdateActions()
@@ -1009,44 +1673,174 @@ function Main:PaintRow(row)
 		row.bg:SetVertexColor(0.55, 0.16, 0.12, 0.45)
 	elseif row.hover then
 		row.bg:SetVertexColor(1, 1, 1, 0.07)
+	elseif self.tab == "m" and row.index and row.index <= 3 then
+		local tint = row.index == 1 and { 0.83, 0.66, 0.30, 0.11 }
+			or (row.index == 2 and { 0.72, 0.76, 0.84, 0.08 } or { 0.78, 0.48, 0.28, 0.08 })
+		row.bg:SetVertexColor(tint[1], tint[2], tint[3], tint[4])
 	else
 		row.bg:SetVertexColor(1, 1, 1, (row.index % 2 == 0) and 0.025 or 0)
 	end
 end
 
---- Fill the visible rows from the current offset.
+function Main:RenderPosterBoard()
+	local f = self.frame
+	local pages = math.max(1, math.ceil(#self.items / POSTERS_PER_PAGE))
+	if self.posterPage > pages then self.posterPage = pages end
+	local showPaging = pages > 1
+	f.pagePrev:SetShown(showPaging)
+	f.pageNext:SetShown(showPaging)
+	f.pageText:SetShown(showPaging)
+	if showPaging then
+		f.pageText:SetText(L.POSTER_PAGE:format(self.posterPage, pages))
+		f.pagePrev:SetEnabled(self.posterPage > 1)
+		f.pageNext:SetEnabled(self.posterPage < pages)
+	end
+	f.styleBtn:SetLabel(WantedPoster.CurrentStyle() == "parchment" and L.POSTER_STYLE_NOIR or L.POSTER_STYLE_PARCHMENT)
+
+	local startIdx = (self.posterPage - 1) * POSTERS_PER_PAGE
+	for i = 1, POSTERS_PER_PAGE do
+		local card = f.posterBoard.cards[i]
+		local item = self.items[startIdx + i]
+		if item then
+			card:Set(item, item.key == self.selected)
+			card:Show()
+		else
+			card.item = nil
+			card:Hide()
+		end
+	end
+	f.posterBoard:Show()
+end
+
+function Main:RenderMedalWall()
+	local f = self.frame
+	local startIdx = self.offset * MEDAL_COLS
+	for i = 1, MEDAL_COLS * MEDAL_ROWS do
+		local card = f.medalWall.cards[i]
+		local item = self.items[startIdx + i]
+		card.item = item
+		if item then
+			local a = item.a
+			local earned = item.earned ~= nil
+			local catCol = MEDAL_CAT_COLORS[a.cat] or W.C.gold
+			local bg = earned and { 0.11, 0.095, 0.048 } or W.C.well
+			local border = earned and W.C.gold or W.C.edge
+			W.Skin(card, bg, border)
+
+			card.crest.icon:SetTexture(W.MEDIA .. (a.icon or "chevrons"))
+			if earned then
+				card.crest.back:SetVertexColor(0.20, 0.16, 0.07, 1)
+				card.crest.icon:SetVertexColor(catCol[1], catCol[2], catCol[3], 1)
+				card.crest.ring:SetVertexColor(W.C.gold[1], W.C.gold[2], W.C.gold[3], 1)
+				card.title:SetText(W.Caps(a.name))
+				card.title:SetTextColor(W.C.gold[1], W.C.gold[2], W.C.gold[3])
+				card.desc:SetText(a.desc)
+				card.desc:SetTextColor(W.C.soft[1], W.C.soft[2], W.C.soft[3])
+				card.meta:SetText(W.Caps(Fmt.Ago(item.earned)))
+				card.meta:SetTextColor(0.56, 0.85, 0.56)
+				card.bar:SetMinMaxValues(0, 1)
+				card.bar:SetValue(1)
+				card.bar:SetStatusBarColor(W.C.gold[1] * 0.85, W.C.gold[2] * 0.85, W.C.gold[3] * 0.85, 1)
+				card.bar.text:SetText(L.MEDAL_EARNED)
+			else
+				card.crest.back:SetVertexColor(0.05, 0.055, 0.068, 1)
+				card.crest.icon:SetVertexColor(0.36, 0.38, 0.42, 0.8)
+				card.crest.ring:SetVertexColor(0.26, 0.28, 0.32, 0.8)
+				card.title:SetText(W.Caps(a.name))
+				card.title:SetTextColor(W.C.muted[1], W.C.muted[2], W.C.muted[3])
+				card.desc:SetText(a.desc)
+				card.desc:SetTextColor(0.50, 0.52, 0.56)
+				if item.others == 1 then
+					card.meta:SetText(W.Caps(L.MEDAL_GUILDMATE_ONE))
+				elseif item.others > 1 then
+					card.meta:SetText(W.Caps(L.MEDAL_GUILDMATES:format(item.others)))
+				else
+					card.meta:SetText("")
+				end
+				card.meta:SetTextColor(W.C.muted[1], W.C.muted[2], W.C.muted[3])
+				local goal = math.max(1, item.goal or 1)
+				local cur = math.min(goal, item.cur or 0)
+				card.bar:SetMinMaxValues(0, goal)
+				card.bar:SetValue(cur)
+				card.bar:SetStatusBarColor(catCol[1] * 0.55, catCol[2] * 0.55, catCol[3] * 0.55, 1)
+				card.bar.text:SetText(("%d / %d"):format(cur, goal))
+			end
+			card:Show()
+		else
+			card:Hide()
+		end
+	end
+	f.medalWall:Show()
+end
+
+--- Fill the visible rows (or active custom board/wall) from the current offset.
 function Main:Render()
 	local f = self.frame
 	if not f then return end
 	local tab = TABS[self.tab]
-	local columns = type(tab.columns) == "function" and tab.columns() or tab.columns
-	for i = 1, ROWS do
-		local row = f.rows[i]
-		local item = self.items[self.offset + i]
-		row.item = item
-		row.index = self.offset + i
-		if item then
-			local cells = tab.cells(item)
-			local x = 0
-			for c = 1, MAX_COLS do
-				local cell, col = row.cells[c], columns[c]
-				cell:ClearAllPoints()
-				if col then
-					cell:SetPoint("LEFT", row, "LEFT", x + 4, 0)
-					cell:SetWidth(col.w - 8)
-					cell:SetText(cells[c] or "")
-					cell:Show()
-					x = x + col.w
-				else
-					cell:Hide()
+	local posterMode = isPosterBoard()
+	local medalWallMode = isMedalWall()
+	local rankMode = self.tab == "m"
+
+	if not posterMode then
+		f.posterBoard:Hide()
+		f.pagePrev:Hide()
+		f.pageNext:Hide()
+		f.pageText:Hide()
+	end
+	if not medalWallMode then f.medalWall:Hide() end
+
+	if posterMode then
+		for i = 1, ROWS do f.rows[i]:Hide() end
+		self:RenderPosterBoard()
+	elseif medalWallMode then
+		for i = 1, ROWS do f.rows[i]:Hide() end
+		self:RenderMedalWall()
+	else
+		local columns = type(tab.columns) == "function" and tab.columns() or tab.columns
+		local visibleRows = rankMode and (ROWS - 1) or ROWS
+		for i = 1, ROWS do
+			local row = f.rows[i]
+			local item = (i <= visibleRows) and self.items[self.offset + i] or nil
+			row.item = item
+			row.index = self.offset + i
+			if item then
+				local cells = tab.cells(item, row.index)
+				local meter = tab.meter and tab.meter(item, self.items) or nil
+				local x = 0
+				row.meter:Hide()
+				for c = 1, MAX_COLS do
+					local cell, col = row.cells[c], columns[c]
+					cell:ClearAllPoints()
+					if col then
+						cell:SetPoint("LEFT", row, "LEFT", x + 4, 0)
+						cell:SetWidth(col.w - 8)
+						cell:SetText(cells[c] or "")
+						cell:Show()
+						if meter and meter.col == c then
+							row.meter:ClearAllPoints()
+							row.meter:SetPoint("LEFT", row, "LEFT", x + 4, 0)
+							row.meter:SetWidth(math.max(24, col.w - 14))
+							row.meter:SetMinMaxValues(0, math.max(1, meter.max))
+							row.meter:SetValue(math.min(meter.max, math.max(0, meter.value)))
+							row.meter:SetStatusBarColor(meter.color[1], meter.color[2], meter.color[3], 0.85)
+							row.meter.text:SetText(meter.text or "")
+							row.meter:Show()
+						end
+						x = x + col.w
+					else
+						cell:Hide()
+					end
 				end
+				self:PaintRow(row)
+				row:Show()
+			else
+				row.meter:Hide()
+				row:Hide()
 			end
-			self:PaintRow(row)
-			row:Show()
-		else
-			row:Hide()
 		end
 	end
+
 	if #self.items == 0 then
 		local text = L.STATUS_NO_GUILD
 		if ns.session or tab.personal then
@@ -1070,6 +1864,7 @@ function Main:UpdateActions()
 	local mine = list and self.selected and ns:MyReport(tab, self.selected)
 
 	f.removeMine:SetShown(list or tab == "b" or tab == "h" or tab == "l")
+	f.inspectPoster:SetShown(tab == "b")
 	if tab == "h" then
 		f.removeMine:SetLabel(L.HISTORY_BGS)
 		f.removeMine:SetSelected(self.historyMode == "bg")
@@ -1104,8 +1899,6 @@ function Main:UpdateActions()
 		f.removeMine:SetSelected(false)
 		f.edit:SetSelected(false)
 		f.bounty:SetSelected(false)
-		-- The bounty board: take a bounty down, and for a won gold bounty the
-		-- say of the two it concerns and of the officers.
 		local rec = self.selected and session and session.store:Get(self.selected)
 		local live = rec and not rec.del and rec.k == "b"
 		local debt = live and session.store:Debt(rec, GetServerTime()) or nil
@@ -1123,6 +1916,8 @@ function Main:UpdateActions()
 		f.removeAll:SetShown(officer and debt ~= nil)
 		f.removeAll:SetLabel(L.DEBT_SETTLE)
 		f.removeAll:SetEnabled(debt ~= nil and debt.open)
+		f.inspectPoster:SetEnabled(live and true or false)
+		f.inspectPoster:SetSelected(live and true or false)
 	else
 		f.removeMine:SetSelected(false)
 		f.edit:SetSelected(false)
@@ -1208,13 +2003,23 @@ end
 -- Buttons
 ---------------------------------------------------------------------------
 
+function Main:OnInspectPoster()
+	if self.tab ~= "b" or not self.selected or not WantedPoster then return end
+	for i = 1, #self.items do
+		if self.items[i].key == self.selected then
+			WantedPoster:Open(self.items[i])
+			return
+		end
+	end
+end
+
 function Main:OnAdd()
 	local tab = self.tab
 	if tab == "g" then
 		ns.AddDialog:Open("guild", {})
 	elseif tab == "b" then
 		local ok, info = pcall(ns.Detect.Inspect, "target")
-		ns.BountyDialog:Open({ scope = "p", name = ok and info and info.name or nil })
+		ns.BountyDialog:Open({ scope = "p", name = ok and info and info.name or nil, info = ok and info or nil })
 	elseif tab == "m" then
 		ns.RanksDialog:Open()
 	elseif tab == "u" then
@@ -1242,9 +2047,13 @@ function Main:OnRemoveMine()
 	end
 	if not self.selected then return end
 	if self.tab == "b" then
-		if ns:RemoveBounty(self.selected) then self.selected = nil end
+		if ns:RemoveBounty(self.selected) then
+			self.selected = nil
+			self:Refresh()
+		end
 	elseif ns:RemoveMine(self.tab, self.selected) then
 		self.selected = nil
+		self:Refresh()
 	end
 end
 
@@ -1330,7 +2139,8 @@ function Main:OnBounty()
 	end
 	local subject = self.tab == "g" and s.store:Guild(self.selected) or s.store:Player(self.selected)
 	if not subject then return end
-	ns.BountyDialog:Open({ scope = self.tab == "g" and "g" or "p", name = subject.name })
+	local info = (self.tab ~= "g" and ns.Dossier) and ns.Dossier:Resolve(subject.key, subject.name, "p") or nil
+	ns.BountyDialog:Open({ scope = self.tab == "g" and "g" or "p", name = subject.name, info = info })
 end
 
 function Main:Toggle()

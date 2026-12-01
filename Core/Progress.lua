@@ -171,11 +171,17 @@ function Progress:Check(st)
 	return new
 end
 
-local function celebrate(list)
+local function celebrate(list, deferBanner)
 	for i = 1, #list do
 		local a = list[i]
 		if ns.settings.chat then ns:Print(L.ACH_EARNED_YOU:format(a.name, a.desc)) end
-		if ns.Alerts and ns.Alerts.Achievement then ns.Alerts:Achievement(a) end
+		if ns.Alerts and ns.Alerts.Achievement then
+			if deferBanner then
+				C_Timer.After(2.8 + (i - 1) * 3.0, function() ns.Safe(ns.Alerts.Achievement, ns.Alerts, a) end)
+			else
+				ns.Alerts:Achievement(a)
+			end
+		end
 	end
 end
 
@@ -327,12 +333,13 @@ function Progress:OnKill(info, key, listed, e)
 	local clock = date("*t")
 	if clock and clock.hour and clock.hour < 5 then st.night = st.night + 1 end
 
-	if ns.Bounties then ns.Bounties:OnKill(info, key, st) end
+	local claimed = ns.Bounties and ns.Bounties:OnKill(info, key, st) or nil
+	local showedDeal = false
 	if ns.settings.dealBanner and ns.Alerts and ns.Alerts.Deal then
 		local tier, nextTier = Progress.RankFor(Progress.TotalKills(st), Progress.Ladder(s and s.store))
-		ns.Alerts:Deal(info, st, nextTier, tier)
+		showedDeal = ns.Alerts:Deal(info, st, nextTier, tier, claimed)
 	end
-	celebrate(self:Check(st))
+	celebrate(self:Check(st), showedDeal)
 	self:Publish()
 	ns:Fire("PROGRESS_CHANGED")
 end

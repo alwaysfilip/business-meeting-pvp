@@ -116,7 +116,7 @@ local function createRow(parent, i)
 		local entry = self.entry
 		if not entry then return end
 		if button == "RightButton" then
-			ns.BountyDialog:Open({ scope = "p", name = entry.info.name })
+			ns.BountyDialog:Open({ scope = "p", name = entry.info.name, info = entry.info })
 		elseif IsShiftKeyDown() then
 			ns.AddDialog:Open("player", { info = entry.info })
 		end

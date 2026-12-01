@@ -44,6 +44,11 @@ local DEFAULTS = {
 	targetSound = true, -- ...with a sound
 	targetPet = true, -- ...also when it is my pet they target
 	stealthAlerts = true, -- alert when an enemy player near me goes into stealth
+	animations = true, -- smooth entrance, stamp slam and pulse animations on banners
+	duelBanner = true, -- show a Versus fight card when a 1v1 duel starts
+	bountyView = "board", -- Contracts tab mode: "board" (wanted posters) or "list"
+	posterStyle = "parchment", -- Wanted poster aesthetic: "parchment" or "noir"
+	medalsView = "wall", -- Medals tab mode: "wall" (trophy cards) or "list"
 	debug = false,
 }
 

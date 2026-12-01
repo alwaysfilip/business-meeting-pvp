@@ -31,7 +31,7 @@ globals = {
 read_globals = {
 	"bit", "issecretvalue", "strsplit", "strtrim", "wipe", "tinsert", "tremove", "date", "time", "format",
 	"C_AddOns", "C_ChatInfo", "C_ClassColor", "C_CreatureInfo", "C_GuildInfo", "C_Map", "C_NamePlate",
-	"C_RestrictedActions", "C_Timer", "C_TooltipInfo",
+	"C_RestrictedActions", "C_Texture", "C_Timer", "C_TooltipInfo",
 	"ChatThrottleLib", "LibStub",
 	"CreateFrame", "CreateColor", "UIParent", "GameTooltip", "DEFAULT_CHAT_FRAME", "ChatFontNormal",
 	"GameFontNormal", "GameFontNormalSmall", "GameFontNormalLarge", "GameFontHighlight", "GameFontHighlightSmall",
@@ -40,9 +40,10 @@ read_globals = {
 	"PlaySound", "PlaySoundFile", "SOUNDKIT", "RaidNotice_AddMessage", "RaidWarningFrame", "ChatTypeInfo",
 	"GetTime", "GetServerTime", "GetBuildInfo", "GetLocale", "GetRealmName", "GetNormalizedRealmName",
 	"GetGuildInfo", "GetNumGuildMembers", "GetGuildRosterInfo", "IsInGuild", "IsInInstance", "InCombatLockdown",
-	"UnitName", "UnitFullName", "UnitGUID", "UnitClass", "UnitRace", "UnitLevel", "UnitExists", "UnitIsPlayer",
+	"UnitName", "UnitFullName", "UnitGUID", "UnitClass", "UnitRace", "UnitSex", "UnitLevel", "UnitExists", "UnitIsPlayer",
 	"UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitFactionGroup", "UnitIsUnit", "UnitIsDeadOrGhost",
 	"GetPlayerInfoByGUID", "Ambiguate", "WOW_PROJECT_ID", "IsShiftKeyDown", "IsControlKeyDown",
+	"SendChatMessage", "IsInGroup", "IsInRaid",
 	"hooksecurefunc", "geterrorhandler", "securecallfunction", "debugstack", "ChatEdit_InsertLink",
 	"OpenWorldMap", "TargetUnit", "GetMouseFoci", "GetCursorPosition",
 }
@@ -52,5 +53,6 @@ files["tests/*.lua"] = {
 	globals = { "bit", "BusinessMeetingDB", "GameTooltip" },
 	read_globals = { "BusinessMeetingAlertBanner", "BusinessMeetingAddDialog", "BusinessMeetingMatchDialog",
 		"BusinessMeetingBGTargetsFrame", "BusinessMeetingBGTimersFrame", "BusinessMeetingCooldownsFrame",
+		"BusinessMeetingWantedPoster", "BusinessMeetingRevengeFrame", "BusinessMeetingBountyDialog",
 		"SlashCmdList", "GetServerTime" },
 }

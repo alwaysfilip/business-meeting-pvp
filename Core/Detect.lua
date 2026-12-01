@@ -288,6 +288,8 @@ function Detect.Inspect(unit)
 	info.class = plain(classID, "number")
 	local _, _, raceID = UnitRace(unit)
 	info.race = plain(raceID, "number")
+	local sex = plain(safe(_G.UnitSex, unit), "number")
+	if sex == 2 or sex == 3 then info.sex = sex end
 	local level = plain(UnitLevel(unit), "number")
 	if level and level > 0 then
 		info.level = level
@@ -333,6 +335,7 @@ local function handle(unit)
 		return
 	end
 	Detect:ForgetAlly(info.key, info.guild)
+	if ns.Dossier then ns.Dossier:Remember(info) end
 	if ns.Feuds then ns.Feuds:Saw(info) end
 	if ns.Radar then ns.Radar:Saw(info, unit) end
 	if ns.Targeting then ns.Targeting:Look(unit, info) end

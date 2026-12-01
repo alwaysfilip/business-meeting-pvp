@@ -106,6 +106,7 @@ L.REVENGE_TEXT = "%s has killed you %d times in the last %d minutes."
 L.REVENGE_LISTED = "already on the hit list (%d)"
 L.REVENGE_REASON = "Killed me %d times in %d min"
 L.REVENGE_ADD = "Add to the hit list"
+L.REVENGE_BOUNTY = "Open contract"
 L.REVENGE_NO = "Not now"
 
 L.MSG_ADDED = "%s put %s on the hit list: “%s”"
@@ -315,6 +316,10 @@ L.OPT_FRIEND_SYNC_TIP = "Shares your hit list, contracts, sightings and ranks au
 L.OPT_GROUP_BOUNTIES = "Share gold contracts with open-world party/raid"
 L.OPT_GROUP_BOUNTIES_TIP = "Shares open gold contracts with other Business Meeting users in your open-world party or "
 	.. "raid so everyone can see and claim them."
+L.OPT_ANIMATIONS = "Animate alert banners and stamps"
+L.OPT_ANIMATIONS_TIP = "Adds smooth slide-in, fade-out, kill-streak pulse and contract-fulfilled stamp animations."
+L.OPT_DUEL_BANNER = "Show 1v1 duel Versus fight card"
+L.OPT_DUEL_BANNER_TIP = "Flashes a Versus banner when a duel begins with your opponent's portrait and head-to-head record."
 
 -- Keybinding labels (used by Bindings.xml)
 _G.BINDING_HEADER_BUSINESSMEETING = "Business Meeting - PvP"
@@ -515,6 +520,7 @@ L.HELP = {
 	"/bm rank - your rank; officers: /bm rank set <n> <kills> <name>",
 	"/bm ach - your medals",
 	"/bm log - show recent changes and who sent them",
+	"/bm test [kill|streak|bounty|duel|poster] - preview banners or a 3D Wanted Poster",
 	"/bm probe - write a diagnostic report (for troubleshooting)",
 }
 
@@ -522,3 +528,76 @@ L.AGO_NOW = "just now"
 L.AGO_MIN = "%d min ago"
 L.AGO_HOUR = "%d h ago"
 L.AGO_DAY = "%d d ago"
+
+-- Wanted posters, target dossier, medal wall, streaks & duel fight card
+L.POSTER_WANTED = "WANTED"
+L.POSTER_DEAD_OR_DEAD = "DEAD OR DEAD"
+L.POSTER_GUILD_WANTED = "HOSTILE GUILD"
+L.POSTER_GUILD_SUB = "ALL MEMBERS SANCTIONED"
+L.POSTER_BY_ORDER = "By order of %s · %s"
+L.POSTER_NO_PHOTO = "NO PHOTO"
+L.POSTER_NO_PHOTO_SUB = "Spot target to reveal"
+L.POSTER_UNIDENTIFIED = "Unidentified target"
+L.POSTER_REWARD_PTS = "%d pts / kill"
+L.POSTER_CLAIMS = "Fulfilled %d×"
+L.POSTER_VIEW_BOARD = "Posters"
+L.POSTER_VIEW_LIST = "List"
+L.POSTER_STYLE_PARCHMENT = "Parchment"
+L.POSTER_STYLE_NOIR = "Noir"
+L.POSTER_INSPECT = "Inspect poster"
+L.POSTER_ANNOUNCE = "Announce"
+L.POSTER_ANNOUNCE_TIP = "Post this wanted notice to Guild or Party chat."
+L.POSTER_MODE_3D = "3D"
+L.POSTER_MODE_2D = "2D"
+L.POSTER_DRAG_HINT = "Drag model to rotate"
+L.POSTER_PAGE = "%d / %d"
+L.POSTER_STAMP_ACTIVE = "ACTIVE"
+L.POSTER_STAMP_OPEN = "OPEN BOUNTY"
+L.POSTER_STAMP_CLAIMED = "PAY DUE"
+L.POSTER_STAMP_SENT = "GOLD SENT"
+L.POSTER_STAMP_PAID = "SETTLED"
+L.POSTER_STAMP_LATE = "BLACKLISTED"
+L.POSTER_CHAT_PLAYER = "[WANTED] %s%s — %s%s — Client: %s"
+L.POSTER_CHAT_GUILD = "[HOSTILE GUILD CONTRACT] <%s> — %s%s — Client: %s"
+L.POSTER_ANNOUNCED = "Wanted notice posted to %s."
+L.POSTER_DBLCLICK_HINT = "Double-click to inspect full Wanted Poster (3D preview)."
+
+L.FIELD_APPEARANCE = "Appearance (optional — auto-fills when spotted)"
+L.FIELD_RACE_ANY = "Race: Auto"
+L.FIELD_CLASS_ANY = "Class: Auto"
+L.FIELD_SEX_M = "Male"
+L.FIELD_SEX_F = "Female"
+
+L.DOSSIER_TITLE = "Target dossier"
+L.DOSSIER_NEMESIS = "NEMESIS"
+L.DOSSIER_PREY = "PREY"
+L.DOSSIER_GUILD_REC = "Guild record"
+L.DOSSIER_YOUR_REC = "Your record"
+L.DOSSIER_NO_FIGHTS = "No fights recorded yet"
+L.DOSSIER_INTEL = "Intel"
+L.DOSSIER_SEEN = "Last seen"
+L.DOSSIER_CONTRACT = "Active contract"
+L.DOSSIER_VIEW_POSTER = "View poster"
+L.DOSSIER_NEMESIS_LINE = "Top Nemesis: %s (%d–%d)"
+
+L.MEDALS_VIEW_WALL = "Wall"
+L.MEDALS_VIEW_LIST = "List"
+L.MEDAL_EARNED = "EARNED"
+L.MEDAL_GUILDMATES = "%d guildmates"
+L.MEDAL_GUILDMATE_ONE = "1 guildmate"
+
+L.STREAK_2 = "DOUBLE KILL"
+L.STREAK_3 = "HAT TRICK"
+L.STREAK_5 = "KILLING SPREE"
+L.STREAK_8 = "RAMPAGE"
+L.STREAK_10 = "BOOGEYMAN"
+L.STAMP_FULFILLED = "CONTRACT FULFILLED"
+
+L.DUEL_VS_TITLE = "1v1 Duel · Versus"
+L.DUEL_VS_FIRST = "First meeting — settle it cleanly."
+L.DUEL_VS_OPP = "Vs opponent"
+L.DUEL_VS_CLASS = "Vs %s"
+L.DUEL_VS_TAG = "VERSUS"
+
+L.RANK_PROGRESS_MAX = "Top rank reached · %d confirmed kills"
+L.RANK_PROGRESS_NEXT = "%s → %s · %d / %d (%d more)"

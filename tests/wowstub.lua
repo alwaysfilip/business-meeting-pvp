@@ -21,7 +21,7 @@ end
 
 local function widget(world, kind, name)
 	local o = setmetatable({ kind = kind, widgetName = name, scripts = {}, attrs = {}, shown = true, text = "",
-		enabled = true, value = 0, min = 0, max = 0, lines = {}, alpha = 1 }, WidgetMT)
+		enabled = true, value = 0, min = 0, max = 0, lines = {}, alpha = 1, frameLevel = 1, triedOn = {} }, WidgetMT)
 	world.widgets[#world.widgets + 1] = o
 	return o
 end
@@ -77,15 +77,48 @@ end
 function Methods:GetAttribute(k) return self.attrs[k] end
 function Methods:SetAlpha(a) self.alpha = a end
 function Methods:GetAlpha() return self.alpha end
+function Methods:GetFrameLevel() return self.frameLevel or 1 end
+function Methods:SetFrameLevel(lvl) self.frameLevel = lvl end
+function Methods:SetTexture(tex) self.texture = tex end
+function Methods:GetTexture() return self.texture end
+function Methods:SetAtlas(atlas) self.atlas = atlas end
+function Methods:ClearModel() self.modelRace, self.modelGender, self.modelUnit, self.triedOn = nil, nil, nil, {} end
+function Methods:SetUnit(u) self.modelUnit = u end
+function Methods:SetCustomRace(r, g) self.modelRace, self.modelGender = r, g end
+function Methods:Undress() self.triedOn = {} end
+function Methods:TryOn(id) self.triedOn = self.triedOn or {}; self.triedOn[#self.triedOn + 1] = id end
+function Methods:CreateAnimationGroup()
+	local ag = widget(self.world, "AnimationGroup")
+	ag.world = self.world
+	ag.playing = false
+	ag.anims = {}
+	function ag.CreateAnimation(_, kind)
+		local a = widget(ag.world, kind or "Animation")
+		a.world = ag.world
+		ag.anims[#ag.anims + 1] = a
+		return a
+	end
+	function ag.SetLooping(_, loop) ag.looping = loop end
+	function ag.Play()
+		ag.playing = true
+		if not ag.looping and ag.scripts.OnFinished then
+			ag.playing = false
+			ag.scripts.OnFinished(ag)
+		end
+	end
+	function ag.Stop() ag.playing = false end
+	function ag.IsPlaying() return ag.playing end
+	return ag
+end
 function Methods:Click(...) if self.scripts.OnClick then self.scripts.OnClick(self, ...) end end
 function Methods:DoubleClick(...) if self.scripts.OnDoubleClick then self.scripts.OnDoubleClick(self, ...) end end
 
 --- Install the imitation as globals and return the world that controls it.
 function Stub.Install()
 	local world = {
-		now = 1000, epoch = 1795252375, timers = {}, events = {}, widgets = {}, chat = {}, sent = {}, bnSent = {},
+		now = 1000, epoch = 1795252375, timers = {}, events = {}, widgets = {}, chat = {}, chatSent = {}, sent = {}, bnSent = {},
 		errors = {}, units = {}, menus = {}, roster = {}, friends = {}, bnetFriends = {}, inGuild = true,
-		inGroup = false, inRaid = false, locked = false,
+		inGroup = false, inRaid = false, locked = false, atlases = {},
 		inCombat = false, guild = "Northwind Trading", me = { first = "Olaf", surname = "Stormborn" },
 		myFaction = "Alliance", myRank = 3, loopback = true,
 		bgScores = {}, bgWinner = nil, bgRunTimeMs = 0, instanceName = nil, spiritHealerTime = 0,
@@ -234,6 +267,7 @@ function Stub.Install()
 	G.UnitGUID = function(token) return field(token, "guid") end
 	G.UnitClass = function(token) return "Class", "ROGUE", field(token, "class") end
 	G.UnitRace = function(token) return "Race", "Orc", field(token, "race") end
+	G.UnitSex = function(token) return field(token, "sex") or 2 end
 	G.UnitLevel = function(token) return field(token, "level") end
 	G.UnitHealth = function(token) return field(token, "hp") or 100 end
 	G.UnitHealthMax = function(token) return field(token, "maxHp") or 100 end
@@ -422,6 +456,12 @@ function Stub.Install()
 		GetClassInfo = function(id) return { className = "Rogue", classFile = "ROGUE", classID = id } end,
 		GetRaceInfo = function(id) return { raceName = "Orc", raceID = id } end,
 	}
+	G.C_Texture = {
+		GetAtlasInfo = function(name) return world.atlases[name] end,
+	}
+	G.SendChatMessage = function(msg, channel)
+		world.chatSent[#world.chatSent + 1] = { msg = msg, channel = channel }
+	end
 	G.RAID_CLASS_COLORS = { ROGUE = { r = 1, g = 0.96, b = 0.41, colorStr = "fffff468" } }
 	G.CLASS_ICON_TCOORDS = { ROGUE = { 0.49609375, 0.7421875, 0, 0.25 } }
 	G.C_NamePlate = { GetNamePlateForUnit = function(token) return world.units[token] and frame("NamePlate") or nil end }

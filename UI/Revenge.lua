@@ -1,10 +1,10 @@
 -- The revenge prompt: shown after the same enemy player has killed you
 -- several times within a short while, outside instances and battlegrounds.
--- It never takes keyboard focus, so it does not get in the way of releasing
--- or typing in chat.
+-- Shows the killer's race + class mugshot and offers both Hit List and an
+-- instant Contract button. Never takes keyboard focus.
 local _, ns = ...
 
-local W, Fmt, Names = ns.W, ns.Fmt, ns.Names
+local W, Fmt, Names, Portraits = ns.W, ns.Fmt, ns.Names, ns.Portraits
 local L = ns.L
 
 local Revenge = {}
@@ -15,26 +15,31 @@ local SOUND = 8960 -- SOUNDKIT.READY_CHECK
 function Revenge:Build()
 	local f = W.Panel(UIParent, "BusinessMeetingRevengeFrame")
 	self.frame = f
-	f:SetSize(400, 214)
-	f:SetPoint("TOP", UIParent, "TOP", 0, -250)
+	f:SetSize(454, 240)
+	f:SetPoint("TOP", UIParent, "TOP", 0, -240)
 	f:SetFrameStrata("DIALOG")
 	f:SetToplevel(true)
 	W.Movable(f)
 	f:Hide()
 	tinsert(UISpecialFrames, "BusinessMeetingRevengeFrame")
 
-	f.icon = f:CreateTexture(nil, "ARTWORK")
-	f.icon:SetSize(30, 30)
-	f.icon:SetPoint("TOPLEFT", 16, -14)
-	f.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
-
 	-- Unfinished business is the one red window
 	W.TintBrackets(f, 0.898, 0.282, 0.302)
+
+	-- Killer's Race + Class mugshot portrait
+	f.portrait = Portraits.Create2D(f, 68, 76, { small = true })
+	f.portrait:SetPoint("TOPLEFT", 16, -16)
+
+	f.icon = f:CreateTexture(nil, "ARTWORK")
+	f.icon:SetSize(18, 18)
+	f.icon:SetPoint("TOPLEFT", f.portrait, "TOPRIGHT", 12, -2)
+	f.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
+
 	f.title = W.Heading(f, L.REVENGE_TITLE, 16, { 1, 0.54, 0.50 })
-	f.title:SetPoint("LEFT", f.icon, "RIGHT", 10, 0)
+	f.title:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
 
 	f.text = W.Label(f, "GameFontHighlight")
-	f.text:SetPoint("TOPLEFT", 16, -54)
+	f.text:SetPoint("TOPLEFT", f.portrait, "TOPRIGHT", 12, -28)
 	f.text:SetPoint("RIGHT", f, "RIGHT", -16, 0)
 	f.text:SetJustifyH("LEFT")
 	f.text:SetWordWrap(true)
@@ -46,16 +51,22 @@ function Revenge:Build()
 	f.detail:SetWordWrap(true)
 
 	local reasonLabel = W.Caption(f, L.FIELD_REASON)
-	reasonLabel:SetPoint("BOTTOMLEFT", 16, 82)
-	f.reason = W.EditBox(f, 368, 26)
-	f.reason:SetPoint("BOTTOMLEFT", 16, 52)
+	reasonLabel:SetPoint("BOTTOMLEFT", 16, 86)
+	f.reason = W.EditBox(f, 422, 26)
+	f.reason:SetPoint("BOTTOMLEFT", 16, 56)
 	f.reason:SetMaxBytes(ns.Codec.MAX_REASON + 1)
 	f.reason:SetScript("OnEnterPressed", function() Revenge:Accept() end)
 
-	f.ok = W.Button(f, L.REVENGE_ADD, 180, 28, "danger")
+	f.ok = W.Button(f, L.REVENGE_ADD, 164, 28, "danger")
 	f.ok:SetPoint("BOTTOMLEFT", 16, 14)
 	f.ok:SetScript("OnClick", function() Revenge:Accept() end)
-	local no = W.Button(f, L.REVENGE_NO, 180, 28)
+
+	f.bounty = W.Button(f, L.REVENGE_BOUNTY, 140, 28)
+	f.bounty:SetPoint("LEFT", f.ok, "RIGHT", 6, 0)
+	f.bounty:SetSelected(true)
+	f.bounty:SetScript("OnClick", function() Revenge:OpenBounty() end)
+
+	local no = W.Button(f, L.REVENGE_NO, 106, 28)
 	no:SetPoint("BOTTOMRIGHT", -16, 14)
 	no:SetScript("OnClick", function() f:Hide() end)
 end
@@ -66,7 +77,18 @@ function Revenge:Show(key, info, deaths)
 	if not ns.session then return end
 	if not self.frame then self:Build() end
 	local f = self.frame
-	self.key, self.info = key, info
+	self.key, self.info, self.deaths = key, info, deaths
+
+	local dossier = ns.Dossier and ns.Dossier:Resolve(key, info.name, "p") or {}
+	f.portrait:Set({
+		scope = "p",
+		name = info.name,
+		class = info.class or dossier.class,
+		race = info.race or dossier.race,
+		sex = info.sex or dossier.sex,
+		level = info.level or dossier.level,
+		faction = info.faction or dossier.faction,
+	}, "noir")
 
 	local display = Names.Display(info.name)
 	local hex = Fmt.ClassHex(info.class)
@@ -97,5 +119,23 @@ function Revenge:Accept()
 		f.reason:ClearFocus()
 		f:Hide()
 		if ns.Progress then ns.Progress:Bump("revengeAdds") end
+	end
+end
+
+function Revenge:OpenBounty()
+	local f, info = self.frame, self.info
+	if not info then return end
+	local reason = f and f.reason and f.reason:GetText() or ""
+	if f then
+		f.reason:ClearFocus()
+		f:Hide()
+	end
+	if ns.BountyDialog then
+		ns.BountyDialog:Open({
+			scope = "p",
+			name = info.name,
+			reward = reason,
+			info = info,
+		})
 	end
 end

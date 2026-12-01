@@ -35,6 +35,8 @@ local CHECKS = {
 	{ "hudFade", L.OPT_HUD_FADE, L.OPT_HUD_FADE_TIP },
 	{ "friendSync", L.OPT_FRIEND_SYNC, L.OPT_FRIEND_SYNC_TIP },
 	{ "groupBounties", L.OPT_GROUP_BOUNTIES, L.OPT_GROUP_BOUNTIES_TIP },
+	{ "animations", L.OPT_ANIMATIONS, L.OPT_ANIMATIONS_TIP },
+	{ "duelBanner", L.OPT_DUEL_BANNER, L.OPT_DUEL_BANNER_TIP },
 }
 
 local SLIDERS = {

@@ -37,7 +37,7 @@ local function build(_, root, context)
 		end)
 	end
 	root:CreateButton(L.MENU_BOUNTY, function()
-		ns.BountyDialog:Open({ scope = "p", name = name })
+		ns.BountyDialog:Open({ scope = "p", name = name, info = info })
 	end)
 end
 

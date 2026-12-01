@@ -41,7 +41,7 @@ T.test("game: a full session runs without Lua errors", function()
 	T.ok(not ns.Roster.AmOfficer())
 	T.ok(SlashCmdList.BUSINESSMEETING, "slash command registered")
 	T.ok(world.iconRegistered, "minimap button registered")
-	T.eq(world.checkboxes, 29, "options page built")
+	T.eq(world.checkboxes, 31, "options page built")
 	T.eq(world.sliders, 2, "revenge sliders built")
 
 	-- Names in their three shapes
@@ -1152,6 +1152,10 @@ T.test("game: gold bounties, payment by mail and trade, and dishonor", function(
 	main:Show("b")
 	world:Advance(1)
 	noErrors(world)
+	T.ok(main.frame.posterBoard:IsShown(), "contracts tab defaults to Wanted Poster Board")
+	-- Switch to List view to verify tabular debt columns as well
+	main:ToggleView()
+	world:Advance(1)
 	local function rowOf(id)
 		for _, row in ipairs(main.frame.rows) do
 			if row:IsShown() and row.item and row.item.key == id then return row end
@@ -2654,6 +2658,201 @@ T.test("game: automatic guild + friends list sync (character & BNet) and group g
 	world:Fire("MAIL_SEND_SUCCESS")
 	T.eq(ns.session.store:Debt(ns.session.store:Get(onSilver.id), GetServerTime()).state, "sent", "50s mail noted as sent")
 	T.ok(chatHas(world, "Payment noted: 50 silver to Freya Dawn", chatFrom), "chat formats silver cleanly")
+
+	noErrors(world)
+	BusinessMeetingDB = keep
+end)
+
+T.test("game: wanted posters (2D + 3D), dossier drawer, medal wall, streaks, duel versus & bars", function()
+	local keep = BusinessMeetingDB
+	BusinessMeetingDB = nil
+	local world = Stub.Install()
+	world.roster = { { "Olaf-Stormborn", 3, true }, { "Kari-Frost", 5, true } }
+	world.atlases["raceicon128-orc-male"] = { width = 128, height = 128 }
+	world.currencies = {
+		{ name = "Honor Points", quantity = 22000, maxQuantity = 25000 },
+		{ name = "Warsong Gulch Mark of Honor", quantity = 28, maxQuantity = 30 },
+	}
+	local ns = world:LoadAddon(T.root)
+	world:Fire("ADDON_LOADED", "BusinessMeeting")
+	world:Fire("PLAYER_LOGIN")
+	world:Advance(3)
+	noErrors(world)
+
+	-- 1. Unseen bounty target starts as "NO PHOTO", then snaps to Race+Class portrait once spotted!
+	SlashCmdList.BUSINESSMEETING("bounty Grimtusk-Bloodaxe 25 50g Camping STV")
+	SlashCmdList.BUSINESSMEETING("bounty <Hostile Takeover> 15 Guild war")
+	-- Extra bounties to exercise multi-page Wanted Poster Board (5 total -> 2 pages of 4)
+	SlashCmdList.BUSINESSMEETING("bounty TargetA-Horde 10")
+	SlashCmdList.BUSINESSMEETING("bounty TargetB-Horde 10")
+	SlashCmdList.BUSINESSMEETING("bounty TargetC-Horde 10")
+	ns.MainFrame:Show("b")
+	world:Advance(1)
+	local board = ns.MainFrame.frame.posterBoard
+	T.ok(board:IsShown(), "poster board shown by default")
+	T.eq(board.cards[1].portrait.shows, "unknown", "unseen player shows NO PHOTO silhouette")
+	T.ok(board.cards[1].portrait.noPhoto:IsShown(), "NO PHOTO label visible")
+	T.eq(board.cards[2].portrait.shows, "guild", "guild contract shows hostile guild crest")
+	T.ok(ns.MainFrame.frame.pageNext:IsShown(), "paging controls shown for >4 contracts")
+	ns.MainFrame.frame.pageNext:Click()
+	T.eq(ns.MainFrame.posterPage, 2, "paged to page 2")
+	ns.MainFrame.frame.pagePrev:Click()
+	T.eq(ns.MainFrame.posterPage, 1, "paged back to page 1")
+
+	-- Spot Grimtusk -> Dossier remembers race, class, sex, level & guild!
+	world.units.target = { name = "Grimtusk", surname = "Bloodaxe", guid = "Player-1-0000AAAA", isPlayer = true,
+		enemy = true, faction = "Horde", class = 4, race = 2, sex = 2, level = 60, guild = "Hostile Takeover" }
+	world:Fire("PLAYER_TARGET_CHANGED")
+	ns.MainFrame:Refresh()
+	T.eq(board.cards[1].portrait.shows, "race", "spotted target snaps to race portrait")
+	T.eq(board.cards[1].portrait.art.atlas, "raceicon128-orc-male", "modern race atlas used when available")
+	T.eq(board.cards[1].stamp.text:GetText(), "ACTIVE", "open gold contract carries ACTIVE stamp")
+
+	-- Parchment <-> Noir toggle works smoothly
+	T.eq(ns.settings.posterStyle, "parchment")
+	ns.MainFrame.frame.styleBtn:Click()
+	T.eq(ns.settings.posterStyle, "noir", "style toggled to noir")
+	ns.MainFrame.frame.styleBtn:Click()
+	T.eq(ns.settings.posterStyle, "parchment", "style toggled back to parchment")
+
+	-- Double-clicking a poster card opens the full-size interactive 3D Wanted Poster modal
+	world.units.target = nil -- force custom race + class outfit path (SetCustomRace + TryOn)
+	board.cards[1]:DoubleClick()
+	noErrors(world)
+	T.ok(BusinessMeetingWantedPoster and BusinessMeetingWantedPoster:IsShown(), "3D Wanted Poster modal opened")
+	local prev3D = BusinessMeetingWantedPoster.preview
+	T.eq(prev3D.activeMode, "3d", "3D DressUpModel active for player with known race")
+	T.eq(prev3D.model.modelRace, 2, "3D model set to Orc (race 2)")
+	T.eq(prev3D.model.modelGender, 0, "3D model set to Male (0)")
+	T.ok(#prev3D.model.triedOn >= 3, "3D model dressed in Rogue class outfit")
+	-- 3D <-> 2D toggle button
+	BusinessMeetingWantedPoster.modeBtn:Click()
+	T.eq(prev3D.activeMode, "2d", "toggled to 2D portrait mode")
+	BusinessMeetingWantedPoster.modeBtn:Click()
+	T.eq(prev3D.activeMode, "3d", "toggled back to 3D mode")
+	-- Announce button posts formatted Wanted notice to Guild chat
+	world.chatSent = {}
+	BusinessMeetingWantedPoster.announce:Click()
+	T.eq(#world.chatSent, 1, "wanted notice posted to guild chat")
+	T.eq(world.chatSent[1].channel, "GUILD")
+	T.ok(world.chatSent[1].msg:find("[WANTED] Grimtusk Bloodaxe", 1, true), world.chatSent[1].msg)
+	T.ok(world.chatSent[1].msg:find("50 gold", 1, true), world.chatSent[1].msg)
+	BusinessMeetingWantedPoster:Hide()
+
+	-- 2. BountyDialog manual Race / Class / Sex picker updates preview and saves to Dossier
+	ns.BountyDialog:Open({ scope = "p", name = "CustomTarget-Horde" })
+	ns.BountyDialog.frame.raceBtn:Click() -- Human (1)
+	ns.BountyDialog.frame.raceBtn:Click() -- Orc (2)
+	ns.BountyDialog.frame.classBtn:Click() -- Warrior (1)
+	ns.BountyDialog.frame.sexBtn:Click() -- Female (3)
+	ns.BountyDialog:Submit()
+	local dCustom = ns.Dossier:Resolve("customtarget-horde", "CustomTarget-Horde", "p")
+	T.eq(dCustom.race, 2, "manual race saved to dossier")
+	T.eq(dCustom.class, 1, "manual class saved to dossier")
+	T.eq(dCustom.sex, 3, "manual sex saved to dossier")
+
+	-- 3. Kill Streaks + Contract Fulfilled stamp & coin sound (120)
+	local kariBounty = ns.Codec.Seal({ k = "b", scope = "p", name = "Grimtusk-Bloodaxe", author = "Kari-Frost",
+		mby = "Kari-Frost", ts = GetServerTime(), at = GetServerTime(), points = 30, gold = 25, reward = "Bring his head" })
+	world:Receive("BloodFeud", (ns.Codec.EncodeUpdate(ns.Codec.Bucket(kariBounty.id), 1, 1, { kariBounty.wire })), "Kari-Frost")
+	world:Advance(1)
+	world.units.target = { name = "Grimtusk", surname = "Bloodaxe", guid = "Player-1-0000AAAA", isPlayer = true,
+		enemy = true, faction = "Horde", class = 4, race = 2, sex = 2, level = 60, guild = "Hostile Takeover" }
+	world:Fire("PLAYER_TARGET_CHANGED")
+	world:Fire("PARTY_KILL", "Player-1-00000001", "Player-1-0000AAAA")
+	T.ok(BusinessMeetingAlertBanner and BusinessMeetingAlertBanner:IsShown(), "kill banner shown")
+	T.ok(BusinessMeetingAlertBanner.stamp:IsShown(), "CONTRACT FULFILLED stamp shown")
+	T.eq(BusinessMeetingAlertBanner.stamp.text:GetText(), "CONTRACT FULFILLED")
+	T.eq(world.lastSound, 120, "coin clink sound played for contract kill")
+	-- Two more kills -> 3-kill Hat Trick streak stamp!
+	world:Fire("PARTY_KILL", "Player-1-00000001", "Player-1-0000AAAA")
+	world:Fire("PARTY_KILL", "Player-1-00000001", "Player-1-0000AAAA")
+	T.eq(BusinessMeetingAlertBanner.stamp.text:GetText(), "HAT TRICK", "3-kill streak triggers HAT TRICK stamp")
+
+	-- 4. Hit List Target Dossier side card + Nemesis spotlight + Revenge popup Contract button
+	world.units.target = nil
+	SlashCmdList.BUSINESSMEETING("add Vexara-Nightfall camping bridge")
+	local VEX = { name = "Vexara", surname = "Nightfall", guid = "Player-1-0000DDDD", isPlayer = true, enemy = true,
+		faction = "Horde", class = 8, race = 5, sex = 3, level = 60, guild = "Hostile Takeover" }
+	world.units.target = VEX
+	world:Fire("PLAYER_TARGET_CHANGED")
+	-- Die to Vexara twice -> Nemesis + Revenge prompt with portrait & Open Contract button!
+	world.recap = { { sourceGUID = "Player-1-0000DDDD", timestamp = 500 } }
+	world:Fire("PLAYER_DEAD")
+	world:Advance(2)
+	world.recap = { { sourceGUID = "Player-1-0000DDDD", timestamp = 600 } }
+	world:Fire("PLAYER_DEAD")
+	world:Advance(2)
+	-- Unlist first so Revenge prompt shows on a fresh enemy
+	local REVKILL = { name = "Kragor", surname = "Skull", guid = "Player-1-00009999", isPlayer = true, enemy = true,
+		faction = "Horde", class = 1, race = 6, sex = 2, level = 60 }
+	world.units.target = REVKILL
+	world:Fire("PLAYER_TARGET_CHANGED")
+	world.recap = { { sourceGUID = "Player-1-00009999", timestamp = 700 } }
+	world:Fire("PLAYER_DEAD")
+	world:Advance(2)
+	world.recap = { { sourceGUID = "Player-1-00009999", timestamp = 800 } }
+	world:Fire("PLAYER_DEAD")
+	world:Advance(2)
+	T.ok(BusinessMeetingRevengeFrame and BusinessMeetingRevengeFrame:IsShown(), "revenge prompt shown")
+	T.eq(BusinessMeetingRevengeFrame.portrait.shows, "race", "revenge prompt displays killer race portrait")
+	BusinessMeetingRevengeFrame.bounty:Click()
+	T.ok(not BusinessMeetingRevengeFrame:IsShown(), "revenge prompt hides when opening contract")
+	T.ok(BusinessMeetingBountyDialog and BusinessMeetingBountyDialog:IsShown(), "Open Contract from revenge opens BountyDialog")
+	BusinessMeetingBountyDialog:Hide()
+
+	-- Select Vexara on the Hit List -> Target Dossier drawer opens with NEMESIS tag!
+	ns.MainFrame:Show("r")
+	world:Advance(1)
+	T.ok(ns.MainFrame.frame.notice:GetText():find("Top Nemesis:", 1, true), "Hit List notice shows Top Nemesis")
+	ns.MainFrame.selected = "vexara-nightfall"
+	ns.MainFrame:Refresh()
+	local dossier = ns.MainFrame.frame.dossier
+	T.ok(dossier:IsShown(), "Target Dossier drawer opens on Hit List selection")
+	T.eq(dossier.portrait.shows, "race", "Dossier shows target race portrait")
+	T.ok(dossier.tag:IsShown() and dossier.tag.text:GetText() == "NEMESIS", "NEMESIS badge shown when enemy leads W-L")
+
+	-- 5. Visual Medal Wall (with progress bars) + Wall/List toggle
+	ns.MainFrame:Show("a")
+	world:Advance(1)
+	local wall = ns.MainFrame.frame.medalWall
+	T.ok(wall:IsShown(), "Medals tab defaults to visual Medal Wall")
+	T.ok(wall.cards[1]:IsShown() and wall.cards[1].bar.text:GetText() == "EARNED", "earned medal shows EARNED bar")
+	ns.MainFrame.frame.viewBtn:Click()
+	T.ok(not wall:IsShown() and ns.MainFrame.frame.rows[1]:IsShown(), "toggled to Medals List view")
+	ns.MainFrame.frame.viewBtn:Click()
+	T.ok(wall:IsShown(), "toggled back to Medal Wall")
+
+	-- 6. Ranks tab progress header bar
+	ns.MainFrame:Show("m")
+	world:Advance(1)
+	T.ok(ns.MainFrame.frame.rankBar:IsShown(), "Ranks tab shows visual progress header bar")
+	T.ok(ns.MainFrame.frame.rows[1].cells[1]:GetText():find("#1 ", 1, true), "top ranker gets #1 podium tag")
+
+	-- 7. War Ledger visual progress bars & Hotspots heat bars
+	ns.MainFrame:Show("l")
+	world:Advance(1)
+	T.ok(ns.MainFrame.frame.rows[1].meter:IsShown(), "War Ledger Honor row displays visual progress bar")
+	ns.Hotspots:Record("kill", 1434, 450, 620, "Grimtusk-Bloodaxe")
+	SlashCmdList.BUSINESSMEETING("hotspots")
+	world:Advance(1)
+	T.ok(ns.MainFrame.frame.rows[1].meter:IsShown(), "Hotspots row displays visual heat bar")
+
+	-- 8. 1v1 Duel Versus fight card + all /bm test previews
+	local DUELIST = { name = "Mageson", surname = "Frost", guid = "Player-1-00007777", isPlayer = true,
+		faction = "Alliance", class = 8, race = 1, sex = 2, level = 60 }
+	world.units.target = DUELIST
+	world:Fire("DUEL_REQUESTED", "Mageson-Frost")
+	T.ok(BusinessMeetingAlertBanner:IsShown(), "Duel Versus fight card banner shown")
+	T.eq(BusinessMeetingAlertBanner.stamp.text:GetText(), "VERSUS", "VERSUS stamp shown on duel start")
+
+	for _, cmd in ipairs({ "test kill", "test streak", "test bounty", "test duel", "test poster",
+		"set posterStyle noir", "set posterStyle parchment", "set animations off", "set animations on",
+		"set duelBanner off", "set duelBanner on" }) do
+		SlashCmdList.BUSINESSMEETING(cmd)
+	end
+	T.ok(BusinessMeetingWantedPoster:IsShown(), "/bm test poster opens sample poster")
+	BusinessMeetingWantedPoster:Hide()
 
 	noErrors(world)
 	BusinessMeetingDB = keep

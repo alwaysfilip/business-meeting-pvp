@@ -193,11 +193,14 @@ end
 ---------------------------------------------------------------------------
 
 --- Called by Progress for every killing blow on an enemy player.
+--- Returns a summary { count, points, gold, silver } when one or more
+--- contracts were fulfilled, or nil.
 function Bounties:OnKill(info, listKey, st)
 	local s = ns.session
-	if not s then return end
+	if not s then return nil end
 	local list = self:For(info, listKey)
 	local now = GetServerTime()
+	local claimedCount, claimedPoints, claimedSilver = 0, 0, 0
 	for i = 1, #list do
 		local rec = list[i].rec
 		if rec.akey ~= s.meKey then -- your own bounty pays nothing
@@ -205,6 +208,9 @@ function Bounties:OnKill(info, listKey, st)
 			if claim then
 				st.points = st.points + rec.points
 				st.claims = st.claims + 1
+				claimedCount = claimedCount + 1
+				claimedPoints = claimedPoints + (rec.points or 0)
+				claimedSilver = claimedSilver + (rec.gold or 0) * 100 + (rec.silver or 0)
 				if (rec.gold or 0) > 0 or (rec.silver or 0) > 0 then
 					-- Share the claim with open-world party/raid and directly with
 					-- the poster if they are outside our guild.
@@ -217,6 +223,13 @@ function Bounties:OnKill(info, listKey, st)
 			end
 		end
 	end
+	if claimedCount == 0 then return nil end
+	return {
+		count = claimedCount,
+		points = claimedPoints,
+		gold = math.floor(claimedSilver / 100),
+		silver = claimedSilver % 100,
+	}
 end
 
 ---------------------------------------------------------------------------

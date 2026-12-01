@@ -73,8 +73,15 @@ local function inspectUnitForDuel(unit, expectedKey)
 	if expectedKey and key ~= expectedKey then return nil end
 	local _, _, cid = safe(_G.UnitClass, unit)
 	local classID = plain(cid, "number")
+	local _, _, rid = safe(_G.UnitRace, unit)
+	local raceID = plain(rid, "number")
+	local sex = plain(safe(_G.UnitSex, unit), "number")
+	if sex ~= 2 and sex ~= 3 then sex = nil end
 	local level = plain(safe(_G.UnitLevel, unit), "number")
-	return { name = name, key = key, class = classID, level = (level and level > 0) and level or nil }
+	local guild = plain(safe(_G.GetGuildInfo, unit), "string")
+	if guild == "" then guild = nil end
+	return { name = name, key = key, class = classID, race = raceID, sex = sex,
+		level = (level and level > 0) and level or nil, guild = guild, unit = unit }
 end
 
 local function findOpponent(nameText)

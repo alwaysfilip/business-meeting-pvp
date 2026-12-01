@@ -67,10 +67,15 @@ end
 
 local SETTINGS = { banner = true, sound = true, chat = true, nameplates = true, guildAlerts = true, sightSend = true,
 	sightShow = true, revenge = true, dealBanner = true, bountyAlerts = true, targetAlerts = true, targetSound = true, targetPet = true,
-	stealthAlerts = true, radar = true, radarAuto = true, radarSound = true,
+	stealthAlerts = true, animations = true, duelBanner = true, radar = true, radarAuto = true, radarSound = true,
 	bgTargets = true, bgTargetsAllies = true, bgTimers = true,
 	cdTracker = true, cdDuels = true, cdWorld = true, cdBG = true,
 	capWarnings = true, hudFade = true, friendSync = true, groupBounties = true, debug = true }
+local CHOICES = {
+	posterStyle = { parchment = true, noir = true },
+	bountyView = { board = true, list = true },
+	medalsView = { wall = true, list = true },
+}
 -- Numeric settings: name -> { min, max }
 local NUMBERS = { revengeCount = { 2, 10 }, revengeWindow = { 5, 120 } }
 
@@ -306,12 +311,13 @@ local function slash(input)
 		ns:Print("Collecting, a few seconds...")
 		ns.Probe:Run(showProbe)
 	elseif command == "test" then
-		ns.Alerts:Test()
+		ns.Alerts:Test(rest)
 	elseif command == "options" or command == "config" then
 		ns:OpenOptions()
 	elseif command == "set" then
 		local key, value = rest:match("^(%S+)%s*(%S*)$")
 		local range = key and NUMBERS[key]
+		local choice = key and CHOICES[key]
 		local number = tonumber(value)
 		if key and SETTINGS[key] then
 			ns.settings[key] = (value == "on" or value == "1" or value == "true")
@@ -330,13 +336,20 @@ local function slash(input)
 				ns:CheckGuild()
 				if ns.settings.friendSync and ns.Users then ns.Users:Ping(true) end
 			end
+		elseif choice and value and choice[value:lower()] then
+			ns.settings[key] = value:lower()
+			ns:Print(key .. " = " .. ns.settings[key])
+			if ns.MainFrame and ns.MainFrame.frame and ns.MainFrame.frame:IsShown() then ns.MainFrame:Refresh() end
+			if ns.WantedPoster and ns.WantedPoster.frame and ns.WantedPoster.frame:IsShown() then ns.WantedPoster:Render() end
 		elseif range and number then
 			ns.settings[key] = math.min(math.max(math.floor(number), range[1]), range[2])
 			ns:Print(key .. " = " .. tostring(ns.settings[key]))
 		else
 			ns:Print("/bm set <banner|sound|chat|nameplates|guildAlerts|sightSend|sightShow|revenge|dealBanner|bountyAlerts|"
-				.. "targetAlerts|targetSound|targetPet|stealthAlerts|radar|radarAuto|radarSound|bgTargets|bgTargetsAllies|"
-				.. "bgTimers|cdTracker|cdDuels|cdWorld|cdBG|capWarnings|hudFade|friendSync|groupBounties|debug> on|off")
+				.. "targetAlerts|targetSound|targetPet|stealthAlerts|animations|duelBanner|radar|radarAuto|radarSound|"
+				.. "bgTargets|bgTargetsAllies|bgTimers|cdTracker|cdDuels|cdWorld|cdBG|capWarnings|hudFade|friendSync|"
+				.. "groupBounties|debug> on|off")
+			ns:Print("/bm set posterStyle <parchment|noir> · bountyView <board|list> · medalsView <wall|list>")
 			ns:Print("/bm set revengeCount <2-10> · /bm set revengeWindow <5-120 minutes>")
 		end
 	else
@@ -348,9 +361,10 @@ end
 -- Start-up
 ---------------------------------------------------------------------------
 
-local MODULES = { "Roster", "Friends", "Comm", "Users", "Detect", "Sightings", "Feuds", "Progress", "Battleground",
-	"BGTimers", "Duels", "Cooldowns", "Ledger", "Bounties", "Debts", "Radar", "Targeting", "Stealth", "MainFrame",
-	"RadarUI", "BGTargets", "BGTimersUI", "CooldownsUI", "Tooltip", "UnitMenu", "Nameplates", "Minimap", "Options" }
+local MODULES = { "Roster", "Friends", "Comm", "Users", "Detect", "Dossier", "Alerts", "Sightings", "Feuds", "Progress",
+	"Battleground", "BGTimers", "Duels", "Cooldowns", "Ledger", "Bounties", "Debts", "Radar", "Targeting", "Stealth",
+	"MainFrame", "RadarUI", "BGTargets", "BGTimersUI", "CooldownsUI", "Tooltip", "UnitMenu", "Nameplates", "Minimap",
+	"Options" }
 
 --- The addon was Blood Feud until 0.4.0. Whatever is still installed under
 --- that name has done its job once its saved data is taken over: switch it

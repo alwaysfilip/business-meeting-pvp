@@ -1,5 +1,53 @@
 # Business Meeting - PvP
 
+## 0.7.0
+
+- **Wanted Poster Board & Hybrid 2D/3D Previews.** The Contracts tab now
+  opens as a paginated **Wanted Poster Board** (with a one-click **Posters /
+  List** toggle and **Parchment / Noir** style switcher). Each poster shows a
+  race + class character mugshot (or a **"NO PHOTO"** silhouette until spotted,
+  and a war-banner crest for guild contracts), reward plaque, terms, client,
+  last-seen intel and status stamps (`ACTIVE`, `OPEN BOUNTY`, `PAY DUE`,
+  `GOLD SENT`, `SETTLED`, `BLACKLISTED`).
+- **Full-size interactive 3D Wanted Poster.** Double-click or right-click any
+  poster (or press **Inspect poster**) to open a full-size poster featuring a
+  drag-to-rotate 3D `DressUpModel` dressed by race and class (or the enemy's
+  live appearance when nearby), a `3D / 2D` toggle, and an **Announce** button
+  to post a formatted `[WANTED]` notice to Guild or Party/Raid chat.
+- **Appearance pickers in Open a Contract.** The contract dialog now shows a
+  live mini portrait preview and optional **Race / Class / Male–Female**
+  pickers (auto-filled when targeting or opening from Hit List, Radar, Unit
+  Menu or Revenge).
+- **Animated banners, kill-streak flair & Contract Fulfilled stamp.** Alert
+  banners slide and fade smoothly with pulsing borders on streaks. Killing
+  blows now trigger escalating streak stamps and sounds (*Double Kill*, *Hat
+  Trick*, *Killing Spree*, *Rampage*, *Boogeyman*), and fulfilling a contract
+  slams a **`CONTRACT FULFILLED`** stamp with a coin-clink sound. Medals
+  earned on the same kill parade cleanly afterwards instead of overwriting the
+  kill banner. Preview any banner or poster with `/bm test [kill|streak|bounty|duel|poster]`.
+- **Visual Medal Wall.** The Medals tab now defaults to a 3×4 **Medal Wall**
+  (with a **Wall / List** toggle) showing gleaming gold crests for earned
+  medals and live `current / goal` progress bars for all 42 medals.
+- **Hit List Target Dossier & Nemesis Spotlight.** Selecting a player on the
+  Hit List opens a **Target Dossier** card with their race + class portrait,
+  `NEMESIS` / `PREY` tag, guild vs. target tug-of-war bar, active contract
+  poster shortcut, all intel quotes and last-seen info. Your top personal
+  Nemesis is also highlighted in the Hit List header.
+- **Upgraded Unfinished Business (Revenge) prompt.** Now shows the killer's
+  race + class portrait and a one-click **Open contract** button right next to
+  **Add to the hit list**.
+- **Ranks podium & progress bar.** The Ranks tab now includes a visual rank
+  progress bar at the top, `#1 / #2 / #3` podium highlights, tier chevron
+  badges and crimson `[Blacklisted]` tags on overdue debtors.
+- **1v1 Duel "Versus" fight card.** Starting a duel flashes a **`VERSUS`**
+  banner with your opponent's portrait and your head-to-head record against
+  them and their class.
+- **Visual bars in War Ledger & Hotspots.** Honor, PvP Rank, BG Marks, BG
+  Reputations and active world PvP Hotspots now display inline progress / heat
+  bars with amber and crimson near-cap highlights.
+- Sync protocol unchanged (v5): still syncs cleanly with guildmates and
+  friends on 0.6.1.
+
 ## 0.6.1
 
 - **Guild & Friends List sync.** Automatically syncs your hit list, sightings,

@@ -32,14 +32,20 @@ What has to be understood in the middle of a fight is said plainly:
 
 ## What it does
 
-- **The hit list.** Any member can add an enemy player with intel. Several
-  members can add the same enemy; each keeps their own intel, and the list
-  shows how many of you have a score to settle.
-- **Alert on sight.** A banner, a sound and a chat line when someone from the
+- **The hit list & Target Dossier.** Any member can add an enemy player with
+  intel. Several members can add the same enemy; each keeps their own intel,
+  and clicking any listed player opens a **Target Dossier** card with their
+  race + class portrait, `NEMESIS` / `PREY` badge, guild vs. target W–L
+  tug-of-war bar, active contract poster shortcut, intel quotes and last-seen
+  location. Your top personal Nemesis is also surfaced in the header.
+- **Animated alert banners, kill streaks & Versus fight cards.** Smooth
+  slide-in/fade-out banners with sound and chat lines when someone from the
   hit list shows up as a nameplate, your target, your focus or under your
-  mouse. The banner is built like a unit frame: a portrait with the class
-  icon and level, the name on a bar in the class colour, and tiles for the
-  guild's record against them and any contract.
+  mouse. Landing killing blows triggers escalating streak stamps (*Double
+  Kill*, *Hat Trick*, *Killing Spree*, *Rampage*, *Boogeyman*), fulfilling a
+  contract slams a **`CONTRACT FULFILLED`** stamp with a coin sound, and
+  starting a 1v1 duel flashes a **`VERSUS`** fight card with your head-to-head
+  record against that opponent and class.
 - **Marked in the world.** A skull above the nameplate, and the intel, who
   sanctioned it and where they were last seen in the tooltip.
 - **Right-click to add.** "Add to the hit list (Kill on Sight)" in the menu of
@@ -55,16 +61,23 @@ What has to be understood in the middle of a fight is said plainly:
   `/reload`. Ranks and kill medals build on Total kills (OW + BG), while OW,
   BG and Total are shown separately.
 - **Unfinished business.** When the same enemy kills you twice within 30
-  minutes in the open world, Business Meeting offers to put them on the hit
-  list. Both numbers can be changed in the options.
+  minutes in the open world, Business Meeting pops up their portrait and offers
+  one-click buttons to put them on the hit list or open a contract on them.
+  Both numbers can be changed in the options.
 - **Radar.** A small window listing the enemy players around you, Kill on
   Sight and players with a contract on them first. Each row is a class icon
   and a bar that drains as the sighting gets older, with icons for what is
   known about them. Shift-click to add them, right-click to open a contract
   on them.
-- **Contracts.** Anyone can open a contract on an enemy player or a whole
-  guild. Points go to every guildmate who lands a killing blow, and the board
-  shows who has collected.
+- **Contracts & Wanted Poster Board.** Anyone can open a contract on an enemy
+  player or a whole guild. The Contracts tab displays a paginated **Wanted
+  Poster Board** (toggleable between **Parchment** and **Noir** themes, or
+  compact **List** view) with race + class mugshots, reward plaques and status
+  stamps (`ACTIVE`, `PAY DUE`, `SETTLED`, `BLACKLISTED`). Double-click any
+  poster to open a full-size **interactive 3D Wanted Poster** (`DressUpModel`
+  with class gear or live appearance, drag-to-rotate) and post a `[WANTED]`
+  announcement to Guild or Party/Raid chat. Points go to every guildmate who
+  lands a killing blow, and the board shows who has collected.
 - **Guild & Friends list sync (automatic).** Works seamlessly with your guild
   over the guild addon channel AND automatically discovers and syncs with
   online same-faction Character Friends (`WHISPER`) and Battle.net Friends
@@ -80,9 +93,11 @@ What has to be understood in the middle of a fight is said plainly:
   leave and arrive by itself. Whoever has not paid in time is **blacklisted**:
   no rank, no contract points and no new contracts until paid.
 - **Ranks.** Your confirmed kills (Open World + BG) earn you a rank, from
-  Recruit to Boogeyman. Officers can rename the ranks and move the thresholds
-  for the whole guild. Guildmates see each other's OW/BG/Total kills, duels
-  and rank on the Ranks tab and in tooltips.
+  Recruit to Boogeyman, with a visual rank progress bar, `#1–#3` podium
+  highlights, tier chevrons and `[Blacklisted]` tags for overdue debtors.
+  Officers can rename the ranks and move the thresholds for the whole guild.
+  Guildmates see each other's OW/BG/Total kills, duels and rank on the Ranks
+  tab and in tooltips.
 - **Battleground Targets & Flag Carrier HUD.** Click-to-target enemy list
   (combat-safe `SecureActionButton`), dedicated Enemy / Friendly Flag Carrier
   rows in WSG and Darkspear Islands, live health when visible, and Hit List /
@@ -101,10 +116,13 @@ What has to be understood in the middle of a fight is said plainly:
   per-map / per-class / per-opponent records, plus a rolling 60-minute World
   PvP Hotspots list from your guild's sightings, kills and radar.
 - **War Ledger & Vendor Wishlist.** Tracks Forever PvP Rank / Rank Points,
-  Honor vs. 25,000 cap, BG Marks vs. 30 cap (with cap warnings), PvP Legacy
-  Points and BG reputations. Auto-catalogs PvP vendors when opened so you can
-  wishlist items and see missing Honor, Marks, Gold and estimated BGs left.
-- **Medals.** 42 of them, covering open-world kills, streaks, contracts,
+  Honor vs. 25,000 cap, BG Marks vs. 30 cap (with inline visual progress bars
+  and cap warnings), PvP Legacy Points and BG reputations. Auto-catalogs PvP
+  vendors when opened so you can wishlist items and see missing Honor, Marks,
+  Gold and estimated BGs left.
+- **Visual Medal Wall.** 42 medals displayed as a trophy-case grid (with a
+  **Wall / List** toggle) showing gold crests for earned medals and live
+  progress bars for locked ones across open-world kills, streaks, contracts,
   battlegrounds (WSG, AB, Darkspear Islands) and 1v1 duels. Your guild is told
   when you earn one, and can see which ones you have.
 - **Targeting you.** When an enemy player targets you or your pet, you are
@@ -147,6 +165,7 @@ What has to be understood in the middle of a fight is said plainly:
 | `/bm ach` | Your medals |
 | `/bm sync` | Ask the guild for changes now |
 | `/bm log` | Recent changes and who sent them |
+| `/bm test [kill\|streak\|bounty\|duel\|poster]` | Preview animated banners or a sample 3D Wanted Poster |
 | `/bm options` | Open the options page |
 
 ## Who can do what
